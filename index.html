@@ -3368,14 +3368,16 @@
         return;
       }
       const nowTs = Date.now();
-      lastSyncedAt = nowTs;
-      saveData(KEYS.LAST_SYNC, lastSyncedAt);
 
       const payload = {
         updatedAt: nowTs,
+        syncSchema: 2,
         folders,
         products,
         sales: sales.slice(0, 1500),
+        cashOutflows: cashOutflows.slice(0, 1500),
+        shiftCutoffId: Number(shiftCutoffId || 0),
+        auditLogs: auditLogs.slice(0, 300),
         customers,
         rewards,
         redemptions: redemptions.slice(0, 500),
@@ -3400,6 +3402,8 @@
           body: JSON.stringify(payload)
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
+        lastSyncedAt = nowTs;
+        saveData(KEYS.LAST_SYNC, lastSyncedAt);
         updateSyncBadges('online', '☁️ Nube Conectada');
       } catch (e) {
         updateSyncBadges('offline', '⚠️ Sin red (Local OK)');
@@ -3454,8 +3458,32 @@
             saveData(KEYS.FOLDERS, folders);
           }
           if (Array.isArray(data.sales)) {
-            sales = data.sales;
+            const salesById = new Map();
+            [...data.sales, ...sales].forEach(item => {
+              if (item && item.id !== undefined && item.id !== null) salesById.set(String(item.id), item);
+            });
+            sales = Array.from(salesById.values()).sort((a, b) => Number(b.id || 0) - Number(a.id || 0)).slice(0, 1500);
             saveData(KEYS.SALES, sales);
+          }
+          if (Array.isArray(data.cashOutflows)) {
+            const outsById = new Map();
+            [...data.cashOutflows, ...cashOutflows].forEach(item => {
+              if (item && item.id !== undefined && item.id !== null) outsById.set(String(item.id), item);
+            });
+            cashOutflows = Array.from(outsById.values()).sort((a, b) => Number(b.id || 0) - Number(a.id || 0)).slice(0, 1500);
+            saveData(KEYS.CASHOUTS, cashOutflows);
+          }
+          if (data.shiftCutoffId !== undefined && data.shiftCutoffId !== null) {
+            shiftCutoffId = Math.max(Number(shiftCutoffId || 0), Number(data.shiftCutoffId || 0));
+            localStorage.setItem(SHIFT_CUTOFF_KEY, String(shiftCutoffId));
+          }
+          if (Array.isArray(data.auditLogs)) {
+            const auditById = new Map();
+            [...data.auditLogs, ...auditLogs].forEach(item => {
+              if (item && item.id !== undefined && item.id !== null) auditById.set(String(item.id), item);
+            });
+            auditLogs = Array.from(auditById.values()).sort((a, b) => Number(b.id || 0) - Number(a.id || 0)).slice(0, 300);
+            saveData(KEYS.AUDIT, auditLogs);
           }
           if (Array.isArray(data.customers)) {
             customers = data.customers;
@@ -3484,6 +3512,7 @@
 
           syncFoldersFromProducts();
           refreshAllActiveViews();
+          renderShiftCashOutList();
         }
         if (forceShowToast) showToast('✓ Datos sincronizados con la nube');
       } catch (e) {
@@ -5503,6 +5532,7 @@
       });
       saveData(KEYS.CASHOUTS, cashOutflows);
       recordAuditEvent('RETIRO_CAJA', `${reason} (por ${by})`, amount);
+      pushToCloud();
       renderShiftCashOutList();
       document.getElementById('cashOutAmountInput').value = '';
       document.getElementById('cashOutReasonInput').value = '';
@@ -8120,6 +8150,7 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       shiftCutoffId = closeId;
       localStorage.setItem(SHIFT_CUTOFF_KEY, String(shiftCutoffId));
       saveData(KEYS.SALES, sales);
+      saveData(KEYS.CASHOUTS, cashOutflows);
       pushToCloud();
       closeModal('shiftCloseModal');
       if (document.getElementById('adminModal')?.classList.contains('open')) {

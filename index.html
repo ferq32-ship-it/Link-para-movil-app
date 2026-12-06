@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Paso — Bebidas y Mini Market | Sistema POS Móvil v32</title>
+  <title>Paso — Bebidas y Mini Market | Sistema POS Móvil v34 · Costos, Resumen y Mantenimiento</title>
   <meta name="theme-color" content="#050505" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -2156,31 +2156,14 @@
       </div>
 
       <div class="admin-tabs">
-        <button class="tab-btn" onclick="switchAdminTab('tabBusinessHome', this)">📊 Resumen del negocio</button>
-        <button class="tab-btn" onclick="switchAdminTab('tabTasks', this)">📝 Tareas</button>
         <button class="tab-btn active" onclick="switchAdminTab('tabProducts', this)">📦 Productos y Stock</button>
         <button class="tab-btn" onclick="switchAdminTab('tabSales', this)">📊 Ventas y Turnos</button>
-        <button class="tab-btn" onclick="switchAdminTab('tabRotation', this)">🏆 Rotación</button>
+        <button class="tab-btn" onclick="switchAdminTab('tabRotation', this)">📊 Resumen del negocio</button>
         <button class="tab-btn" onclick="switchAdminTab('tabRestock', this)">📦 Reposición inteligente</button>
         <button class="tab-btn" onclick="switchAdminTab('tabCustomers', this)">🎯 Clientes y Puntos</button>
         <button class="tab-btn" onclick="switchAdminTab('tabPromos', this)">🎬 Promos 2da Pantalla</button>
         <button class="tab-btn" onclick="switchAdminTab('tabConfig', this)">☁️ Nube, WhatsApp y PIN</button>
-      </div>
-
-      <!-- TAB: BUSINESS OVERVIEW (PROTOTYPE) -->
-      <div class="tab-content" id="tabBusinessHome">
-        <div style="background:#111827;border:1px solid #374151;border-radius:12px;padding:14px;margin-bottom:14px;">
-          <h4 style="margin:0 0 6px;color:#fbbf24;">📊 Resumen del negocio</h4>
-          <div style="font-size:.83rem;color:#d4d4d8;">Vista rápida para administrar PASO desde el celular. Los indicadores se calculan con los datos disponibles en este dispositivo.</div>
-        </div>
-        <div id="businessOverviewCards" class="ranking-grid"></div>
-        <div class="ranking-card" style="margin-top:12px;"><h4 style="margin-top:0;">🔥 Productos con más movimiento</h4><div id="businessTopProducts" style="color:#d4d4d8;font-size:.85rem;">Todavía no hay suficientes ventas para mostrar tendencias.</div></div>
-        <div class="ranking-card" style="margin-top:12px;"><h4 style="margin-top:0;">🧊 Preparación de bebidas frías</h4><p style="font-size:.83rem;color:#d4d4d8;line-height:1.5;margin-bottom:0;">PASO no lleva un segundo stock. Esta vista usa las ventas históricas de bebidas para orientar cuántas unidades conviene enfriar antes de los días de mayor movimiento. La recomendación es orientativa y no descuenta ni modifica inventario.</p><div id="coldDrinkAdvice" style="margin-top:10px;"></div></div>
-      </div>
-
-      <!-- TAB: SIMPLE STAFF TASKS (LOCAL PROTOTYPE) -->
-      <div class="tab-content" id="tabTasks">
-        <div class="ranking-card"><h4 style="margin-top:0;color:#fbbf24;">📝 Tareas del local</h4><p style="font-size:.82rem;color:#d4d4d8;">Lista sencilla para organizar reposición, heladeras y limpieza. Esta primera maqueta guarda las tareas en este dispositivo; todavía no se sincronizan con la PC ni con otros celulares.</p><div style="display:flex;gap:8px;flex-wrap:wrap;"><input id="pasoTaskInput" class="input-ctrl" placeholder="Ej.: Llenar heladeras" style="flex:1;min-width:180px;"><button class="btn btn-green" onclick="addPasoTask()">＋ Agregar</button></div><div id="pasoTaskList" style="margin-top:12px;"></div></div>
+        <button class="tab-btn" onclick="switchAdminTab('tabMaintenance', this)">🧹 Mantenimiento</button>
       </div>
 
       <!-- TAB 1: PRODUCTS + PHOTO + WHATSAPP EXPORT -->
@@ -2201,7 +2184,7 @@
             </span>
           </div>
 
-          <div style="display:grid; grid-template-columns: 0.9fr 1.35fr 1.05fr 1.05fr 0.72fr 0.55fr 0.58fr 0.88fr auto; gap:8px; align-items:end;">
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap:8px; align-items:end;">
             <div>
               <label style="font-size:0.73rem; color:#a1a1aa;">Código Barras</label>
               <div style="display:flex; gap:4px; align-items:center;">
@@ -2240,6 +2223,10 @@
             <div>
               <label style="font-size:0.73rem; color:#a1a1aa;">Precio ($)</label>
               <input type="number" id="prodPrice" class="input-ctrl" placeholder="2500" />
+            </div>
+            <div>
+              <label style="font-size:0.73rem; color:#38bdf8;">Costo de compra ($)</label>
+              <input type="number" id="prodPurchaseCost" class="input-ctrl" placeholder="Costo proveedor" min="0" step="0.01" />
             </div>
             <div>
               <label style="font-size:0.73rem; color:#a1a1aa;">Stock</label>
@@ -2438,47 +2425,28 @@
         </table>
       </div>
 
-      <!-- TAB 3: ROTATION REPORT -->
+      <!-- TAB 3: BUSINESS SUMMARY + ROTATION + PROFITABILITY (MOBILE) -->
       <div class="tab-content" id="tabRotation">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button class="btn btn-white" id="rotFilterToday" onclick="renderAdminRotation('today')">Hoy</button>
-            <button class="btn" id="rotFilterWeek" onclick="renderAdminRotation('week')">Últimos 7 días</button>
-            <button class="btn" id="rotFilterMonth" onclick="renderAdminRotation('month')">Mes Actual (Mensual)</button>
+        <div style="background:#111827;border:1px solid #374151;border-radius:12px;padding:14px;margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+            <div><h3 style="margin:0;color:#fff;">📊 Resumen del negocio</h3><div style="font-size:.78rem;color:#a1a1aa;margin-top:4px;">Análisis de ventas del período seleccionado. El historial completo se conserva.</div></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn btn-white" id="rotFilter7" onclick="renderBusinessSummary(7)">7 días</button>
+              <button class="btn" id="rotFilter15" onclick="renderBusinessSummary(15)">15 días</button>
+              <button class="btn" id="rotFilter30" onclick="renderBusinessSummary(30)">30 días</button>
+            </div>
           </div>
-          <div style="font-size:0.84rem; color:#fbbf24; font-weight:700;" id="rotMonthlyOutflowsSummary"></div>
+          <div class="ranking-grid">
+            <div class="ranking-card"><h4>🔥 Más vendidos</h4><div style="overflow-x:auto;"><table style="width:100%;"><thead><tr><th>Producto</th><th>Unidades</th><th>Recaudado</th></tr></thead><tbody id="businessTopBody"></tbody></table></div></div>
+            <div class="ranking-card"><h4>🧊 Sin ventas en el período</h4><div style="overflow-x:auto;"><table style="width:100%;"><thead><tr><th>Producto</th><th>Proveedor</th><th>Stock</th></tr></thead><tbody id="businessZeroBody"></tbody></table></div></div>
+          </div>
+          <div id="businessPeriodNote" style="font-size:.76rem;color:#a1a1aa;margin-top:10px;"></div>
         </div>
-
-        <div class="ranking-grid">
-          <div class="ranking-card">
-            <h4>🔥 Productos MÁS Vendidos (Mayor Rotación)</h4>
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Producto</th>
-                  <th>Unidades</th>
-                  <th>Recaudado</th>
-                </tr>
-              </thead>
-              <tbody id="adminTopSellersBody"></tbody>
-            </table>
-          </div>
-
-          <div class="ranking-card">
-            <h4>🧊 Productos SIN Ventas en el Período (Baja Rotación)</h4>
-            <table>
-              <thead>
-                <tr>
-                  <th>Producto</th>
-                  <th>Proveedor</th>
-                  <th>Stock Actual</th>
-                  <th>Precio</th>
-                </tr>
-              </thead>
-              <tbody id="adminZeroSellersBody"></tbody>
-            </table>
-          </div>
+        <div style="background:#111827;border:1px solid #374151;border-radius:12px;padding:14px;margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><div><h3 style="margin:0;color:#fff;">💰 Costos y rentabilidad</h3><div style="font-size:.78rem;color:#a1a1aa;margin-top:4px;">El costo de compra se guarda por producto. Las sugerencias nunca cambian el precio sin tu autorización.</div></div><span id="profitabilitySummary" class="badge badge-folder">Calculando…</span></div>
+          <div id="profitabilityAlerts" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:12px;"></div>
+          <div style="overflow-x:auto;"><table style="width:100%;min-width:760px;"><thead><tr><th>Producto</th><th>Proveedor</th><th>Costo compra</th><th>Precio venta</th><th>Ganancia/un.</th><th>Margen</th><th>Estado</th><th>Sugerido</th></tr></thead><tbody id="profitabilityBody"></tbody></table></div>
+          <div style="font-size:.75rem;color:#a1a1aa;margin-top:9px;line-height:1.45;">Margen = (precio de venta − costo de compra) ÷ precio de venta. Referencia visual inicial: rojo &lt; 20 %, amarillo de 20 % a 30 %, verde &gt; 30 %. Los productos sin costo cargado quedan pendientes de revisión.</div>
         </div>
       </div>
 
@@ -2488,8 +2456,8 @@
           <h4 style="margin:0 0 7px;color:#fbbf24;">📦 Reposición semanal sugerida</h4>
           <div style="font-size:.84rem;color:#d4d4d8;line-height:1.5;">Calcula una propuesta por proveedor usando las ventas registradas, el stock actual y el stock mínimo. La recomendación se actualiza a medida que se acumulan ventas. <b>No genera pedidos ni modifica el stock:</b> vos revisás y decidís qué comprar.</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center;">
-            <label style="font-size:.82rem;color:#d4d4d8;">Período de análisis y reposición
-              <select id="restockCoverageDays" class="input-ctrl" style="width:auto;display:inline-block;margin-left:5px;" onchange="renderRestockSuggestions()"><option value="7">1 semana</option><option value="15" selected>15 días</option><option value="30">1 mes</option></select>
+            <label style="font-size:.82rem;color:#d4d4d8;">Cobertura objetivo
+              <select id="restockCoverageDays" class="input-ctrl" style="width:auto;display:inline-block;margin-left:5px;" onchange="renderRestockSuggestions()"><option value="7">7 días</option><option value="14" selected>14 días</option><option value="21">21 días</option></select>
             </label>
             <button class="btn btn-white" onclick="renderRestockSuggestions()">🔄 Recalcular</button>
             <button class="btn btn-green" onclick="exportRestockCSV()">⬇️ Descargar pedido CSV</button>
@@ -3220,6 +3188,41 @@
           📲 Olvidé mi código (Enviar a mi Telegram)
         </button>
       </div>
+
+      <!-- TAB: MAINTENANCE / RESET TEST DATA -->
+      <div class="tab-content" id="tabMaintenance">
+        <div style="max-width:850px; margin:0 auto; background:#160b0b; border:1px solid #7f1d1d; padding:18px; border-radius:14px;">
+          <h4 style="color:#fca5a5; margin-bottom:10px;">🧹 Reinicio de datos antes de abrir</h4>
+          <p style="color:#e4e4e7; font-size:.9rem; line-height:1.55; margin-bottom:12px;">Esta herramienta elimina los registros de prueba y deja el sistema listo para comenzar a trabajar. No borra el programa.</p>
+          <div style="background:#271313; border:1px solid #7f1d1d; border-radius:10px; padding:12px; margin-bottom:14px;">
+            <strong style="color:#fde68a;">⚠️ Antes de empezar</strong>
+            <ol style="padding-left:22px; color:#fecaca; font-size:.84rem; line-height:1.6; margin-top:6px;">
+              <li>Descargá primero una copia de seguridad y guardala fuera del celular.</li>
+              <li>Cerrá completamente la versión de PASO en la PC y mantenela cerrada hasta terminar el reinicio y comprobar la sincronización desde el celular. Si la PC queda abierta, podría volver a subir datos viejos.</li>
+              <li>Hacé el procedimiento con buena conexión a internet. Si Firebase no responde, el reinicio en la nube se cancela y no se da por completado.</li>
+            </ol>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:12px; margin-bottom:14px;">
+            <div style="background:#052e16; border:1px solid #166534; padding:12px; border-radius:10px;">
+              <strong style="color:#86efac;">✅ Se conserva</strong>
+              <p style="font-size:.82rem; color:#d1fae5; margin-top:6px; line-height:1.5;">Productos, códigos de barras, stock actual, precios, costos e historial de costos; proveedores y teléfonos; categorías/carpetas; configuración, PIN, conexión Firebase, promociones, combos y premios.</p>
+            </div>
+            <div style="background:#450a0a; border:1px solid #991b1b; padding:12px; border-radius:10px;">
+              <strong style="color:#fca5a5;">🗑️ Se elimina</strong>
+              <p style="font-size:.82rem; color:#fee2e2; margin-top:6px; line-height:1.5;">Ventas, clientes y sus puntos/chances, canjes, cierres de turno, gastos, auditoría y movimientos de stock de prueba, registros de sincronización y marcas de productos eliminados.</p>
+            </div>
+          </div>
+          <p style="font-size:.82rem; color:#fcd34d; margin-bottom:12px;">El reinicio también limpia los registros correspondientes en Firebase para que el celular y la PC compartan la base limpia. El stock actual de cada producto se mantiene tal como está al momento del reinicio.</p>
+          <button class="btn btn-green" style="margin-bottom:14px;" onclick="downloadFullBackup()">📥 1. Descargar copia de seguridad completa</button>
+          <div style="border-top:1px solid #7f1d1d; padding-top:14px;">
+            <div class="form-group"><label>PIN de administrador</label><input type="password" id="resetAdminPin" class="input-ctrl" autocomplete="off" placeholder="Volvé a ingresar tu PIN" /></div>
+            <div class="form-group"><label>Escribí REINICIAR para confirmar</label><input type="text" id="resetConfirmWord" class="input-ctrl" autocomplete="off" placeholder="REINICIAR" /></div>
+            <label style="display:flex; gap:9px; align-items:flex-start; color:#fecaca; font-size:.84rem; margin:10px 0 14px;"><input type="checkbox" id="resetPcClosed" style="margin-top:3px;"> Confirmo que cerré PASO en la PC y que permanecerá cerrada hasta verificar la base limpia.</label>
+            <button class="btn btn-red" onclick="executeBusinessDataReset()">🗑️ 2. Reiniciar datos de prueba</button>
+            <p id="resetStatus" style="font-size:.82rem; color:#a1a1aa; margin-top:10px;" aria-live="polite">No se realizó ningún reinicio.</p>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -3331,6 +3334,7 @@
     }
 
     let products = loadData(KEYS.PRODUCTS, DEFAULT_PRODUCTS).map(p => ({
+      ...p,
       code: p.code,
       name: p.name,
       supplier: p.supplier || 'Sin Proveedor',
@@ -3505,7 +3509,10 @@
       return Array.from(map.values()).sort((a,b) => Number(b.id || 0) - Number(a.id || 0)).slice(0, limit);
     }
 
+    let maintenanceResetInProgress = false;
+
     async function pushToCloud() {
+      if (maintenanceResetInProgress) return;
       const url = getFirebaseEndpoint();
       if (!url) {
         updateSyncBadges('local', '💻 Modo Local');
@@ -3616,6 +3623,7 @@
     }
 
     async function pullFromCloud(forceShowToast = false) {
+      if (maintenanceResetInProgress) return;
       const url = getFirebaseEndpoint();
       const base = (config.firebaseUrl || '').trim();
       if (base && !/^https?:\/\//i.test(base)) {
@@ -3764,7 +3772,7 @@
       if (document.getElementById('adminModal').classList.contains('open')) {
         renderFoldersAndProducts();
         renderSales('today');
-        renderAdminRotation('today');
+        renderBusinessSummary(7);
         renderAdminCustomers();
       }
       if (mobileUnlocked) {
@@ -6541,7 +6549,7 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
     function openAdminPanel() {
       renderFoldersAndProducts();
       renderSales('shift');
-      renderAdminRotation('today');
+      renderBusinessSummary(7);
       renderAdminCustomers();
       renderAdminPromos();
       document.getElementById('pesosPerPointInput').value = config.pesosPerPoint || 100;
@@ -6573,9 +6581,8 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       btnEl.classList.add('active');
       document.getElementById(tabId).classList.add('active');
       if (tabId === 'tabCustomers') renderAdminCustomers();
+      if (tabId === 'tabRotation') renderBusinessSummary(activeBusinessSummaryDays || 7);
       if (tabId === 'tabRestock') renderRestockSuggestions();
-      if (tabId === 'tabBusinessHome') renderBusinessOverview();
-      if (tabId === 'tabTasks') renderPasoTasks();
     }
 
     /* =========================================================
@@ -7875,6 +7882,8 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       const supplier = document.getElementById('prodSupplierSelect').value || 'Sin Proveedor';
       const category = document.getElementById('prodSubfolderSelect').value || 'General';
       const price = Number(document.getElementById('prodPrice').value);
+      const purchaseCostRaw = document.getElementById('prodPurchaseCost')?.value;
+      const purchaseCost = purchaseCostRaw === '' || purchaseCostRaw == null ? null : Math.max(0, Number(purchaseCostRaw));
       const stock = Number(document.getElementById('prodStock').value || 0);
       const minStock = Number(document.getElementById('prodMinStock').value || 0);
       const expiryDate = (document.getElementById('prodExpiryDate')?.value || '').trim();
@@ -7893,11 +7902,18 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       const alertedLow = stock > minStock ? false : (idx >= 0 ? products[idx].alertedLow : false);
       const keepTimed = idx >= 0 ? products[idx].timedDiscount : null;
       if (idx >= 0) {
+        const previous = products[idx];
+        const oldCost = Number(previous.purchaseCost || 0);
+        const nextCost = purchaseCost === null ? oldCost : purchaseCost;
+        const previousMarginTarget = previous.previousMarginTarget != null ? Number(previous.previousMarginTarget) : (oldCost > 0 && Number(previous.price || 0) > 0 ? ((Number(previous.price) - oldCost) / Number(previous.price)) * 100 : null);
+        const costHistory = Array.isArray(previous.costHistory) ? previous.costHistory.slice() : [];
+        if (purchaseCost !== null && purchaseCost !== oldCost) costHistory.push({ cost: purchaseCost, date: new Date().toISOString(), source: 'edición de producto', previousCost: Number(previous.purchaseCost || 0) });
         const stockDelta = stock - Number(products[idx].stock || 0);
         if (stockDelta !== 0) recordStockMovement(code, stockDelta, 'edición de stock');
-        products[idx] = { code, name, supplier, category, price, stock, minStock, alertedLow, expiryDate, timedDiscount: keepTimed, updatedAt: Date.now() };
+        products[idx] = { ...previous, code, name, supplier, category, price, purchaseCost: nextCost, previousMarginTarget, costHistory, stock, minStock, alertedLow, expiryDate, timedDiscount: keepTimed, updatedAt: Date.now() };
       } else {
-        products.push({ code, name, supplier, category, price, stock, minStock, alertedLow, expiryDate, timedDiscount: null, updatedAt: Date.now() });
+        const costHistory = purchaseCost === null ? [] : [{ cost: purchaseCost, date: new Date().toISOString(), source: 'carga inicial', previousCost: 0 }];
+        products.push({ code, name, supplier, category, price, purchaseCost: purchaseCost === null ? 0 : purchaseCost, previousMarginTarget: purchaseCost !== null && price > 0 ? ((price - purchaseCost) / price) * 100 : null, costHistory, stock, minStock, alertedLow, expiryDate, timedDiscount: null, updatedAt: Date.now() });
       }
       deletedProductCodes = deletedProductCodes.filter(x => String(x && typeof x === 'object' ? x.code : x) !== String(code));
       saveData(KEYS.DELETED_PRODUCTS, deletedProductCodes);
@@ -7910,6 +7926,7 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       document.getElementById('prodCode').value = '';
       document.getElementById('prodName').value = '';
       document.getElementById('prodPrice').value = '';
+      if (document.getElementById('prodPurchaseCost')) document.getElementById('prodPurchaseCost').value = '';
       document.getElementById('prodStock').value = '';
       if (document.getElementById('prodExpiryDate')) document.getElementById('prodExpiryDate').value = '';
       if (typeof stopAdminProdCamera === 'function') stopAdminProdCamera();
@@ -7932,6 +7949,7 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       populateSubfolderOptions();
       document.getElementById('prodSubfolderSelect').value = p.category || 'General';
       document.getElementById('prodPrice').value = p.price;
+      if (document.getElementById('prodPurchaseCost')) document.getElementById('prodPurchaseCost').value = Number(p.purchaseCost || 0) || '';
       document.getElementById('prodStock').value = p.stock;
       document.getElementById('prodMinStock').value = p.minStock !== undefined ? p.minStock : 5;
       if (document.getElementById('prodExpiryDate')) document.getElementById('prodExpiryDate').value = p.expiryDate || '';
@@ -8337,8 +8355,7 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
 
     function buildRestockRecommendations() {
       const now = Date.now();
-      const coverage = Number(document.getElementById('restockCoverageDays')?.value || 15);
-      const historyDays = coverage;
+      const historyDays = 28;
       const cutoff = now - historyDays * 86400000;
       const sold = Object.create(null);
       let validSales = 0;
@@ -8354,23 +8371,24 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
         });
       });
 
+      const coverage = Number(document.getElementById('restockCoverageDays')?.value || 14);
       const rows = products.map(p => {
-        const qtyPeriod = Number(sold[p.code] || 0);
-        const avgDaily = qtyPeriod / historyDays;
+        const qty28 = Number(sold[p.code] || 0);
+        const avgDaily = qty28 / historyDays;
         const stock = Math.max(0, Number(p.stock || 0));
         const minStock = Math.max(0, Number(p.minStock || 0));
         // 25% safety buffer over the selected coverage. Existing stock is deducted.
         let target = Math.ceil(avgDaily * coverage * 1.25);
         let suggested = Math.max(0, target - stock);
-        let basis = `Historial ${historyDays} días`;
+        let basis = 'Historial 28 días';
         // With no sales yet, avoid inventing demand. Only use minStock as a basic alert.
-        if (qtyPeriod === 0) {
-          basis = `Sin ventas en ${historyDays} días`;
+        if (qty28 === 0) {
+          basis = 'Sin ventas en 28 días';
           suggested = 0;
         } else if (validSales < 7) {
           basis = 'Datos iniciales';
         }
-        return { code:String(p.code || ''), name:p.name || 'Producto sin nombre', supplier:p.supplier || 'Sin Proveedor', stock, minStock, qtyPeriod, historyDays, avgDaily, suggested, basis, price:Number(p.price || 0) };
+        return { code:String(p.code || ''), name:p.name || 'Producto sin nombre', supplier:p.supplier || 'Sin Proveedor', stock, minStock, qty28, avgDaily, suggested, basis, price:Number(p.price || 0) };
       }).filter(r => r.suggested > 0)
         .sort((a,b) => a.supplier.localeCompare(b.supplier,'es') || b.suggested-a.suggested);
       return { rows, validSales, coverage };
@@ -8380,7 +8398,6 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       const host = document.getElementById('restockSupplierGroups');
       if (!host) return;
       const result = buildRestockRecommendations();
-      const historyDays = result.coverage;
       currentRestockRows = result.rows;
       const units = result.rows.reduce((sum,r) => sum + r.suggested, 0);
       const supplierCount = new Set(result.rows.map(r => r.supplier)).size;
@@ -8401,16 +8418,12 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
               <h4 style="margin:0;color:#fbbf24;">🏭 ${restockEscape(supplier)}</h4>
               <span class="badge badge-folder">${items.length} productos · ${items.reduce((a,x)=>a+x.suggested,0)} unidades</span>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
-              <button class="btn btn-green" onclick="sendRestockWhatsApp('${restockEscape(supplier).replace(/\'/g, "\\'")}')">📲 Enviar pedido por WhatsApp</button>
-              <button class="btn" onclick="configureSupplierWhatsApp('${restockEscape(supplier).replace(/\'/g, "\\'")}')">☎️ ${getSupplierPhone(supplier) ? 'Cambiar teléfono' : 'Agregar teléfono'}</button>
-            </div>
-            <div style="overflow-x:auto;"><table style="width:100%;min-width:560px;"><thead><tr><th>Producto</th><th>Stock</th><th>Vendió (${historyDays}d)</th><th>Prom./día</th><th>Comprar</th></tr></thead><tbody>
-            ${items.map(r => `<tr><td><b>${restockEscape(r.name)}</b><div style="font-size:.7rem;color:#a1a1aa;">${restockEscape(r.code)} · ${restockEscape(r.basis)}</div></td><td>${r.stock}</td><td>${r.qtyPeriod}</td><td>${r.avgDaily.toFixed(2)}</td><td><input class="input-ctrl restock-qty-input" data-code="${restockEscape(r.code)}" type="number" min="0" step="1" value="${r.suggested}" style="width:86px;padding:7px;" aria-label="Cantidad a comprar de ${restockEscape(r.name)}"></td></tr>`).join('')}
+            <div style="overflow-x:auto;"><table style="width:100%;min-width:560px;"><thead><tr><th>Producto</th><th>Stock</th><th>Vendió (28d)</th><th>Prom./día</th><th>Comprar</th></tr></thead><tbody>
+            ${items.map(r => `<tr><td><b>${restockEscape(r.name)}</b><div style="font-size:.7rem;color:#a1a1aa;">${restockEscape(r.code)} · ${restockEscape(r.basis)}</div></td><td>${r.stock}</td><td>${r.qty28}</td><td>${r.avgDaily.toFixed(2)}</td><td><input class="input-ctrl restock-qty-input" data-code="${restockEscape(r.code)}" type="number" min="0" step="1" value="${r.suggested}" style="width:86px;padding:7px;" aria-label="Cantidad a comprar de ${restockEscape(r.name)}"></td></tr>`).join('')}
             </tbody></table></div>
           </section>`).join('');
       }
-      document.getElementById('restockMethodNote').textContent = `Cálculo inicial: ventas de los últimos ${result.coverage} días ÷ ${result.coverage} × ${result.coverage} días de cobertura + 25% de margen, menos el stock actual. El período elegido se aplica tanto al historial de ventas como a la cobertura sugerida. Sin ventas en ese período, no recomienda comprar automáticamente para evitar sobrecomprar; primero conviene revisar el producto. Se analizaron ${result.validSales} tickets de venta válidos. *El valor mostrado usa el precio de venta porque el catálogo actual no tiene un costo de compra confiable; no representa el costo real del pedido.`;
+      document.getElementById('restockMethodNote').textContent = `Cálculo inicial: ventas de los últimos 28 días ÷ 28 × ${result.coverage} días de cobertura + 25% de margen, menos el stock actual. Sin ventas en 28 días, no recomienda comprar automáticamente para evitar sobrecomprar; primero conviene revisar el producto. Se analizaron ${result.validSales} tickets de venta válidos. *El costo estimado usa el precio de venta porque el catálogo actual no tiene un costo de compra confiable; no representa el costo real del pedido.`;
     }
 
     function getRestockEditedRows() {
@@ -8422,52 +8435,11 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       }).filter(r => r && r.suggested > 0);
     }
 
-    function getSupplierPhone(supplierName) {
-      const supplier = folders.find(f => String(f.name || '').toLowerCase() === String(supplierName || '').toLowerCase());
-      return supplier && supplier.whatsapp ? String(supplier.whatsapp) : '';
-    }
-
-    function configureSupplierWhatsApp(supplierName) {
-      let supplier = folders.find(f => String(f.name || '').toLowerCase() === String(supplierName || '').toLowerCase());
-      if (!supplier) {
-        supplier = { name: supplierName, subfolders: [] };
-        folders.push(supplier);
-      }
-      const current = supplier.whatsapp || '';
-      const entered = prompt(`Teléfono de WhatsApp de ${supplierName}\nIngresalo con código de país y área, solo números (Argentina: 549 + característica + número).`, current);
-      if (entered === null) return;
-      const digits = entered.replace(/\D/g, '');
-      if (digits && digits.length < 10) { showToast('Ingresá el teléfono completo con código de país y área', true); return; }
-      supplier.whatsapp = digits;
-      saveData(KEYS.FOLDERS, folders);
-      pushToCloud();
-      renderRestockSuggestions();
-      showToast(digits ? '✓ Teléfono de WhatsApp guardado para ' + supplierName : 'Teléfono eliminado');
-    }
-
-    function sendRestockWhatsApp(supplierName) {
-      const supplierRows = getRestockEditedRows().filter(r => r.supplier === supplierName);
-      if (!supplierRows.length) { showToast('No hay productos con cantidad para pedir a este proveedor', true); return; }
-      let phone = getSupplierPhone(supplierName);
-      if (!phone) {
-        configureSupplierWhatsApp(supplierName);
-        phone = getSupplierPhone(supplierName);
-        if (!phone) return;
-      }
-      const periodDays = Number(document.getElementById('restockCoverageDays')?.value || 15);
-      const lines = supplierRows.map(r => `• ${r.name}: ${r.suggested} unidades`).join('\n');
-      const totalUnits = supplierRows.reduce((sum, r) => sum + r.suggested, 0);
-      const message = `Hola, ¿cómo estás? Te paso lo que necesito para el próximo pedido (${periodDays} días):\n\n${lines}\n\nTotal: ${totalUnits} unidades. ¡Muchas gracias!`;
-      const url = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
-      window.open(url, '_blank');
-    }
-
     function exportRestockCSV() {
       const rows = getRestockEditedRows();
       if (!rows.length) { showToast('No hay cantidades para exportar', true); return; }
-      const periodDays = Number(document.getElementById('restockCoverageDays')?.value || 15);
-      const csvRows = [['Proveedor','Codigo','Producto','Stock actual',`Vendidas ultimos ${periodDays} dias`,'Cantidad a comprar']];
-      rows.forEach(r => csvRows.push([r.supplier,r.code,r.name,r.stock,r.qtyPeriod,r.suggested]));
+      const csvRows = [['Proveedor','Codigo','Producto','Stock actual','Vendidas ultimos 28 dias','Cantidad a comprar']];
+      rows.forEach(r => csvRows.push([r.supplier,r.code,r.name,r.stock,r.qty28,r.suggested]));
       const csv = csvRows.map(row => row.map(v => `"${String(v).replace(/"/g,'""')}"`).join(';')).join('\r\n');
       const blob = new Blob(['\uFEFF'+csv], {type:'text/csv;charset=utf-8;'});
       const url = URL.createObjectURL(blob); const a = document.createElement('a');
@@ -8476,30 +8448,60 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       showToast(`✓ Lista de reposición exportada (${rows.length} productos)`);
     }
 
-    function renderBusinessOverview() {
-      const cards = document.getElementById('businessOverviewCards');
-      if (!cards) return;
-      const now = Date.now();
-      const dayStart = new Date(); dayStart.setHours(0,0,0,0);
-      const todaySales = (sales || []).filter(s => s && s.entryType !== 'SHIFT_CLOSE' && new Date(s.isoDate || '').getTime() >= dayStart.getTime());
-      const revenue = todaySales.reduce((sum,s) => sum + Number(s.total || s.grandTotal || 0),0);
-      const units = todaySales.reduce((sum,s) => sum + (s.items || []).reduce((a,it)=>a+Math.max(0,Number(it.qty||0)),0),0);
-      const low = (products || []).filter(p => Number(p.stock||0) <= Number(p.minStock||0)).length;
-      cards.innerHTML = `<div class="ranking-card"><div style="color:#a1a1aa;font-size:.8rem;">Ventas de hoy</div><div style="font-size:1.4rem;font-weight:800;">${formatMoney(revenue)}</div><small>${todaySales.length} tickets</small></div><div class="ranking-card"><div style="color:#a1a1aa;font-size:.8rem;">Unidades vendidas hoy</div><div style="font-size:1.4rem;font-weight:800;">${units}</div></div><div class="ranking-card"><div style="color:#a1a1aa;font-size:.8rem;">Productos en stock bajo</div><div style="font-size:1.4rem;font-weight:800;color:${low?'#fca5a5':'#34d399'};">${low}</div></div><div class="ranking-card"><div style="color:#a1a1aa;font-size:.8rem;">Productos cargados</div><div style="font-size:1.4rem;font-weight:800;">${(products||[]).length}</div></div>`;
-      const counts = Object.create(null);
-      (sales||[]).forEach(s => { if (!s || s.entryType==='SHIFT_CLOSE') return; const t=new Date(s.isoDate||'').getTime(); if (!Number.isFinite(t) || t < now-30*86400000) return; (s.items||[]).forEach(it=>{ const k=String(it.code||it.name||''); if(!k)return; if(!counts[k])counts[k]={name:it.name||k,qty:0}; counts[k].qty+=Math.max(0,Number(it.qty||0)); }); });
-      const top=Object.values(counts).sort((a,b)=>b.qty-a.qty).slice(0,5);
-      const topHost=document.getElementById('businessTopProducts'); if(topHost) topHost.innerHTML=top.length?top.map((x,i)=>`<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #27272a;"><span>${i+1}. ${restockEscape(x.name)}</span><b>${x.qty} u.</b></div>`).join(''):'Todavía no hay ventas suficientes en los últimos 30 días.';
-      const beverage=(products||[]).filter(p=>/bebida|cerveza|gaseosa|agua|energizante/i.test(String(p.category||'')+' '+String(p.name||'')));
-      const soldByCode=Object.create(null); (sales||[]).forEach(s=>{if(!s||s.entryType==='SHIFT_CLOSE')return;const t=new Date(s.isoDate||'').getTime();if(!Number.isFinite(t)||t<now-28*86400000)return;(s.items||[]).forEach(it=>{soldByCode[String(it.code||'')]=(soldByCode[String(it.code||'')]||0)+Math.max(0,Number(it.qty||0));});});
-      const cold=document.getElementById('coldDrinkAdvice'); if(cold) cold.innerHTML=beverage.length?beverage.slice(0,8).map(p=>{const sold=soldByCode[String(p.code||'')]||0;const perDay=sold/28;const prep=Math.ceil(perDay*2);return `<div style="display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #27272a;font-size:.82rem;"><span>${restockEscape(p.name)}<small style="display:block;color:#a1a1aa;">${sold} vendidas en 28 días</small></span><b>Preparar aprox. ${prep} para 2 días</b></div>`;}).join(''):'Todavía no hay productos identificados como bebidas. Revisá que tengan categoría o nombre descriptivo.';
+    let activeBusinessSummaryDays = 7;
+
+    function renderBusinessSummary(days = activeBusinessSummaryDays) {
+      activeBusinessSummaryDays = [7,15,30].includes(Number(days)) ? Number(days) : 7;
+      [7,15,30].forEach(d => { const b=document.getElementById(`rotFilter${d}`); if(b) b.classList.toggle('btn-white', d===activeBusinessSummaryDays); });
+      const now=Date.now(), cutoff=now-activeBusinessSummaryDays*86400000, map=Object.create(null);
+      sales.forEach(ticket => {
+        if (!ticket || ticket.entryType==='SHIFT_CLOSE') return;
+        const stamp=new Date(ticket.isoDate || '').getTime();
+        if (!Number.isFinite(stamp) || stamp<cutoff || stamp>now+86400000) return;
+        (ticket.items||[]).forEach(it => {
+          const code=String(it.code||''); if(!code) return;
+          if(!map[code]) map[code]={code,name:it.name||code,qty:0,revenue:0};
+          map[code].qty+=Math.max(0,Number(it.qty||0)); map[code].revenue+=Number(it.price||0)*Number(it.qty||0);
+        });
+      });
+      const top=Object.values(map).sort((a,b)=>b.qty-a.qty).slice(0,30);
+      const sold=new Set(Object.keys(map));
+      const topBody=document.getElementById('businessTopBody'), zeroBody=document.getElementById('businessZeroBody');
+      if(topBody) topBody.innerHTML=top.length?top.map((x,i)=>`<tr><td><b>${i+1}. ${escapeHtml(x.name)}</b></td><td>${x.qty}</td><td>${formatMoney(x.revenue)}</td></tr>`).join(''):`<tr><td colspan="3" style="text-align:center;color:#a1a1aa;padding:14px;">Sin ventas en este período.</td></tr>`;
+      const zero=products.filter(p=>!sold.has(String(p.code))).sort((a,b)=>Number(b.stock||0)-Number(a.stock||0));
+      if(zeroBody) zeroBody.innerHTML=zero.length?zero.map(p=>`<tr><td><b>${escapeHtml(p.name||'')}</b></td><td>${escapeHtml(p.supplier||'Sin proveedor')}</td><td>${Number(p.stock||0)}</td></tr>`).join(''):`<tr><td colspan="3" style="text-align:center;color:#34d399;padding:14px;">Todos tuvieron movimiento.</td></tr>`;
+      const note=document.getElementById('businessPeriodNote'); if(note) note.textContent=`Período: últimos ${activeBusinessSummaryDays} días. Se analizaron ${Object.keys(map).length} productos vendidos. El historial completo permanece guardado; este filtro solo cambia la consulta.`;
+      renderProfitability();
     }
 
-    function getPasoTasks() { try { return JSON.parse(localStorage.getItem('paso_admin_tasks_v1')||'[]'); } catch(e) { return []; } }
-    function renderPasoTasks() { const host=document.getElementById('pasoTaskList'); if(!host)return; const tasks=getPasoTasks(); host.innerHTML=tasks.length?tasks.map((t,i)=>`<label style="display:flex;gap:9px;align-items:center;padding:9px 2px;border-bottom:1px solid #27272a;color:${t.done?'#71717a':'#e4e4e7'};"><input type="checkbox" ${t.done?'checked':''} onchange="togglePasoTask(${i},this.checked)"><span style="flex:1;${t.done?'text-decoration:line-through;':''}">${restockEscape(t.text)}</span><button class="btn btn-red" style="padding:4px 8px;" onclick="deletePasoTask(${i})">✕</button></label>`).join(''):'<div style="color:#a1a1aa;font-size:.84rem;">Todavía no hay tareas cargadas.</div>'; }
-    function addPasoTask(){const input=document.getElementById('pasoTaskInput');const value=String(input?.value||'').trim();if(!value)return;const tasks=getPasoTasks();tasks.push({text:value,done:false,createdAt:new Date().toISOString()});localStorage.setItem('paso_admin_tasks_v1',JSON.stringify(tasks));input.value='';renderPasoTasks();}
-    function togglePasoTask(index,done){const tasks=getPasoTasks();if(!tasks[index])return;tasks[index].done=!!done;localStorage.setItem('paso_admin_tasks_v1',JSON.stringify(tasks));renderPasoTasks();}
-    function deletePasoTask(index){const tasks=getPasoTasks();tasks.splice(index,1);localStorage.setItem('paso_admin_tasks_v1',JSON.stringify(tasks));renderPasoTasks();}
+    function renderProfitability() {
+      const host=document.getElementById('profitabilityBody'); if(!host) return;
+      let red=0,yellow=0,green=0,missing=0;
+      const rows=products.map(p=>{
+        const cost=Math.max(0,Number(p.purchaseCost||0)), price=Math.max(0,Number(p.price||0));
+        const profit=price-cost, margin=price>0&&cost>0?profit/price*100:null;
+        let status='Sin costo', color='#a1a1aa', suggested=0;
+        if(margin===null){missing++;}
+        else if(margin<20){red++;status='Revisar urgente';color='#f87171';}
+        else if(margin<=30){yellow++;status='Conviene revisar';color='#fbbf24';}
+        else {green++;status='Correcto';color='#34d399';}
+        const prior=Number(p.previousMarginTarget || (price>0&&cost>0?margin:null));
+        if(cost>0 && prior!==null && prior<100) suggested=Math.ceil(cost/(1-prior/100));
+        return {p,cost,price,profit,margin,status,color,suggested};
+      }).sort((a,b)=> (a.margin===null?1:0)-(b.margin===null?1:0) || (a.margin??999)-(b.margin??999));
+      const summary=document.getElementById('profitabilitySummary'); if(summary) summary.textContent=`${red} críticos · ${yellow} revisar · ${missing} sin costo`;
+      const alerts=document.getElementById('profitabilityAlerts'); if(alerts) alerts.innerHTML=[['🔴 Margen bajo',red,'#7f1d1d'],['🟡 Para revisar',yellow,'#78350f'],['🟢 Correctos',green,'#064e3b'],['⚪ Sin costo',missing,'#27272a']].map(a=>`<div class="ranking-card" style="padding:10px;background:${a[2]};"><div style="font-size:.75rem;color:#e5e7eb;">${a[0]}</div><div style="font-size:1.35rem;font-weight:800;">${a[1]}</div></div>`).join('');
+      host.innerHTML=rows.map(r=>`<tr><td><b>${escapeHtml(r.p.name||'')}</b><div style="font-size:.7rem;color:#a1a1aa;">${escapeHtml(r.p.code||'')}</div></td><td>${escapeHtml(r.p.supplier||'Sin proveedor')}</td><td>${r.cost?formatMoney(r.cost):'No cargado'}</td><td>${formatMoney(r.price)}</td><td>${r.cost?formatMoney(r.profit):'—'}</td><td>${r.margin===null?'—':r.margin.toFixed(1)+'%'}</td><td style="font-weight:700;color:${r.color};">${r.status}</td><td>${r.suggested?`<b>${formatMoney(r.suggested)}</b><div><button class="btn" style="font-size:.68rem;padding:4px 7px;margin-top:4px;" onclick="applySuggestedSalePrice('${JSON.stringify(String(r.p.code))}',${r.suggested})">Aplicar</button></div>`:'—'}</td></tr>`).join('');
+    }
+
+    function applySuggestedSalePrice(code, value) {
+      const p=products.find(x=>String(x.code)===String(code)); if(!p) return;
+      if(!confirm(`¿Actualizar el precio de venta de ${p.name} a ${formatMoney(value)}?`)) return;
+      snapshotCatalogState(`actualizar precio sugerido de ${p.name}`);
+      p.price=Number(value); p.updatedAt=Date.now();
+      saveData(KEYS.PRODUCTS,products); pushToCloud(); renderAdminProducts(); renderBusinessSummary(activeBusinessSummaryDays);
+      showToast(`✓ Precio actualizado para ${p.name}`);
+    }
 
     function computeRotationStats(period) {
       const periodSales = filterSalesByPeriod(period);
@@ -8667,9 +8669,12 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
         archivedCutoffDays: days,
         folders,
         products,
+        combos,
         stockMovements,
         deletedProductCodes,
         sales,
+        cashOutflows,
+        shiftCutoffId,
         auditLogs,
         customers,
         rewards,
@@ -8958,6 +8963,99 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       showToast('✓ Copia de seguridad descargada');
     }
 
+    async function executeBusinessDataReset() {
+      const pin = (document.getElementById('resetAdminPin')?.value || '').trim();
+      const phrase = (document.getElementById('resetConfirmWord')?.value || '').trim();
+      const pcClosed = Boolean(document.getElementById('resetPcClosed')?.checked);
+      const status = document.getElementById('resetStatus');
+      const setStatus = msg => { if (status) status.textContent = msg; };
+      if (pin !== String(config.pin || '')) { setStatus('PIN incorrecto. No se modificó ningún dato.'); showToast('PIN incorrecto', true); return; }
+      if (phrase !== 'REINICIAR' || !pcClosed) { setStatus('Falta escribir REINICIAR y confirmar que la PC está cerrada.'); return; }
+      if (!confirm('ÚLTIMA CONFIRMACIÓN: se borrarán los registros de prueba del celular y de Firebase. Productos, stock, precios, costos, proveedores y configuración se conservan. ¿Continuar?')) return;
+      if (!confirm('¿Estás seguro? Esta operación no se puede deshacer sin restaurar la copia de seguridad.')) return;
+
+      const endpoint = getFirebaseEndpoint();
+      if ((config.firebaseUrl || '').trim() && !endpoint) { setStatus('La URL de Firebase no es válida. No se realizó el reinicio.'); return; }
+      maintenanceResetInProgress = true;
+      setStatus('Preparando reinicio seguro…');
+      try {
+        // Persist the catalog as it exists now, including cost and margin metadata.
+        saveData(KEYS.PRODUCTS, products);
+        saveData(KEYS.FOLDERS, folders);
+        if (endpoint) {
+          let completed = false;
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const readRes = await fetch(endpoint, { headers: { 'X-Firebase-ETag': 'true' }, cache: 'no-store' });
+            if (!readRes.ok) throw new Error('No se pudo leer Firebase (HTTP ' + readRes.status + ').');
+            const etag = readRes.headers.get('ETag');
+            if (!etag) throw new Error('Firebase no entregó ETag; se canceló para evitar sobrescribir datos simultáneos.');
+            const remote = await readRes.json() || {};
+            const clean = {
+              ...remote,
+              syncSchema: 4,
+              folders,
+              products,
+              sales: [],
+              cashOutflows: [],
+              stockMovements: [],
+              stockAppliedMovementIds: [],
+              deletedProductCodes: [],
+              auditLogs: [],
+              customers: [],
+              redemptions: [],
+              shiftCutoffId: 0,
+              updatedAt: Date.now(),
+              maintenanceResetAt: new Date().toISOString()
+            };
+            const writeRes = await fetch(endpoint, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json', 'If-Match': etag },
+              body: JSON.stringify(clean)
+            });
+            if (writeRes.status === 412) continue;
+            if (!writeRes.ok) throw new Error('No se pudo guardar el reinicio en Firebase (HTTP ' + writeRes.status + ').');
+            completed = true;
+            lastSyncedAt = Number(clean.updatedAt);
+            saveData(KEYS.LAST_SYNC, lastSyncedAt);
+            break;
+          }
+          if (!completed) throw new Error('Firebase tuvo cambios simultáneos. No se pudo confirmar el reinicio; volvé a intentarlo.');
+        }
+
+        // Clear local historical/test data only after cloud write succeeds.
+        sales = [];
+        cashOutflows = [];
+        stockMovements = [];
+        deletedProductCodes = [];
+        auditLogs = [];
+        customers = [];
+        redemptions = [];
+        shiftCutoffId = 0;
+        [KEYS.SALES, KEYS.CASHOUTS, KEYS.STOCK_MOVEMENTS, KEYS.DELETED_PRODUCTS,
+          KEYS.AUDIT, KEYS.CUSTOMERS, KEYS.REDEMPTIONS].forEach(k => localStorage.setItem(k, '[]'));
+        localStorage.setItem(SHIFT_CUTOFF_KEY, '0');
+        saveData(KEYS.PRODUCTS, products);
+        saveData(KEYS.FOLDERS, folders);
+        saveData(KEYS.REWARDS, rewards);
+        saveData(KEYS.PROMOS, promos);
+        saveData(KEYS.CONFIG, config);
+        saveData(KEYS.LAST_SYNC, lastSyncedAt);
+        refreshAllActiveViews();
+        renderShiftCashOutList();
+        document.getElementById('resetAdminPin').value = '';
+        document.getElementById('resetConfirmWord').value = '';
+        document.getElementById('resetPcClosed').checked = false;
+        setStatus('✅ Reinicio completado. La PC debe seguir cerrada. Revisá la base desde el celular y recién entonces volvé a abrir la PC.');
+        showToast('✓ Datos de prueba reiniciados');
+      } catch (err) {
+        console.error('Error en reinicio de datos PASO:', err);
+        setStatus('❌ Reinicio no confirmado: ' + (err.message || 'error desconocido') + ' No abras la PC hasta revisar el estado de Firebase.');
+        showToast('No se pudo completar el reinicio', true);
+      } finally {
+        maintenanceResetInProgress = false;
+      }
+    }
+
     function restoreFullBackup(event) {
       const file = event.target.files[0];
       if (!file) return;
@@ -9004,7 +9102,7 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
 
           renderFoldersAndProducts();
           renderSales('today');
-          renderAdminRotation('today');
+          renderBusinessSummary(7);
           renderAdminCustomers();
           renderAdminPromos();
           renderQuickButtons();

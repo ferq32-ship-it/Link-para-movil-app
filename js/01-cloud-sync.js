@@ -1,0 +1,630 @@
+    /* =========================================================
+       CLOUD SYNC ENGINE v5 (FIREBASE REALTIME DATABASE)
+       Sincronización incremental: cada venta, producto, cliente, etc. es un
+       registro propio. Se sube y se baja solo lo que cambió.
+       ========================================================= */
+    const SYNC_ROOT = '/paso_pos_v5';
+    // Arma la URL de Firebase. Con cuenta segura usa el token de sesión; si no, la clave antigua (si existe).
+    function fbUrl(sub = '') {
+      const base = (config.firebaseUrl || '').trim().replace(/\/+$/, '');
+      if (!base) return null;
+      let query = '';
+      if (fbAuthConfigured()) {
+        if (FB_AUTH.idToken) query = '?auth=' + encodeURIComponent(FB_AUTH.idToken);
+      } else {
+        const secret = (config.firebaseSecret || '').trim();
+        if (secret) query = '?auth=' + encodeURIComponent(secret);
+      }
+      return `${base}${SYNC_ROOT}${sub}.json` + query;
+    }
+
+    function getFirebaseEndpoint() { return fbUrl(''); }
+
+    // Igual que la anterior, pero antes renueva el token de sesión si hace falta.
+    async function getFirebaseEndpointAsync() {
+      if (fbAuthConfigured()) {
+        try { await fbEnsureToken(); } catch (e) { console.error('Login Firebase:', e); }
+      }
+      return fbUrl('');
+    }
+
+    function updateSyncBadges(status, text) {
+      const pills = [document.getElementById('syncStatusPill'), document.getElementById('mobSyncBadge')];
+      pills.forEach(el => {
+        if (!el) return;
+        el.className = 'sync-pill' + (status === 'online' ? ' online' : (status === 'offline' ? ' offline' : ''));
+        el.textContent = text;
+      });
+    }
+
+    let maintenanceResetInProgress = false;
+
+    /* ---------- Estado de sincronización (guardado en este equipo) ---------- */
+    const SYNC_STATE_KEY = 'paso_pos_sync_v5';
+    const SYNC_LISTS = ['sales', 'cashOutflows', 'auditLogs', 'stockMovements', 'applied'];
+    const syncState = (() => {
+      const s = loadData(SYNC_STATE_KEY, null) || {};
+      const sent = s.sent || {};
+      return {
+        cursors: s.cursors || {},
+        snap: s.snap || {},
+        stockBase: s.stockBase || {},
+        metaSeen: Number(s.metaSeen || 0),
+        resetSeen: s.resetSeen || '',
+        cutoffSeen: Number(s.cutoffSeen || 0),
+        stockFullAt: Number(s.stockFullAt || 0),
+        sent: Object.fromEntries(SYNC_LISTS.map(k => [k, Array.isArray(sent[k]) ? sent[k] : []]))
+      };
+    })();
+    const sentSets = Object.fromEntries(SYNC_LISTS.map(k => [k, new Set(syncState.sent[k])]));
+    function persistSyncState() {
+      SYNC_LISTS.forEach(k => { syncState.sent[k] = Array.from(sentSets[k]).slice(-6000); });
+      saveData(SYNC_STATE_KEY, syncState);
+    }
+    // Marca una venta (u otro registro) como modificada para que se vuelva a subir.
+    function markSaleForResync(id) { sentSets.sales.delete(String(id)); }
+
+    /* ---------- Utilidades ---------- */
+    function fbKey(s) {
+      return String(s).replace(/[%.$#\[\]\/]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')).replace(/[\u0000-\u001f\u007f]/g, '');
+    }
+    function fbUnkey(k) { return String(k).replace(/%([0-9A-F]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16))); }
+    function isEmptyish(v) {
+      return v === undefined || v === null || (Array.isArray(v) && v.length === 0) || (typeof v === 'object' && !Array.isArray(v) && v !== null && Object.keys(v).length === 0);
+    }
+    function stableStr(v) {
+      if (v === null || typeof v !== 'object') return JSON.stringify(v);
+      if (Array.isArray(v)) return '[' + v.map(stableStr).join(',') + ']';
+      return '{' + Object.keys(v).sort().filter(k => !isEmptyish(v[k])).map(k => JSON.stringify(k) + ':' + stableStr(v[k])).join(',') + '}';
+    }
+    function hashStr(s) {
+      let h = 2166136261;
+      for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return (h >>> 0).toString(36) + s.length.toString(36);
+    }
+    function cloudClone(o) { return JSON.parse(JSON.stringify(o)); }
+    function productCloudRec(p) { const c = cloudClone(p); delete c.stock; return c; }
+    function httpError(r) { return new Error('HTTP ' + (r && r.status)); }
+    async function runLimited(items, limit, fn) {
+      const queue = items.slice();
+      const workers = Array.from({ length: Math.min(limit, queue.length) }, async () => {
+        while (queue.length) { const it = queue.shift(); await fn(it); }
+      });
+      await Promise.all(workers);
+    }
+
+    async function fbJson(method, path, body, opts = {}) {
+      const url = fbRawUrl(SYNC_ROOT + path, opts.query);
+      const headers = {};
+      if (body !== undefined) headers['Content-Type'] = 'application/json';
+      if (opts.etag) headers['X-Firebase-ETag'] = 'true';
+      if (opts.ifMatch) headers['If-Match'] = opts.ifMatch;
+      const res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, cache: 'no-store' });
+      if (res.status === 401 || res.status === 403) fbInvalidateToken();
+      let json = null;
+      try { json = await res.json(); } catch (e) {}
+      return { ok: res.ok, status: res.status, json, etag: res.headers.get('ETag') };
+    }
+
+    /* ---------- Qué colecciones se sincronizan y cómo ---------- */
+    const SYNC_DEFS = {
+      products:    { list: () => products,                keyOf: p => fbKey(p.code), rec: productCloudRec },
+      customers:   { list: () => customers,               keyOf: c => fbKey(c.dni),  rec: cloudClone },
+      folders:     { list: () => folders,                 keyOf: f => fbKey(f.name), rec: cloudClone },
+      rewards:     { list: () => rewards,                 keyOf: r => fbKey(r.id),   rec: cloudClone },
+      redemptions: { list: () => redemptions,             keyOf: r => fbKey(r.id),   rec: cloudClone },
+      shared:      { list: () => [buildSharedConfig()],   keyOf: () => 'cfg',        rec: cloudClone }
+    };
+    const MUTABLE_NAMES = Object.keys(SYNC_DEFS);
+    const APPEND_NAMES = ['sales', 'cashOutflows', 'auditLogs', 'stockMovements'];
+    const FIRST_LOAD_LIMIT = { sales: 500, cashOutflows: 500, auditLogs: 300, stockMovements: 1000 };
+
+    function snapOf(name) { return syncState.snap[name] || (syncState.snap[name] = {}); }
+    function recHash(name, item) { return hashStr(stableStr(SYNC_DEFS[name].rec(item))); }
+    function isDirty(name, item) {
+      const key = SYNC_DEFS[name].keyOf(item);
+      return snapOf(name)[key] !== recHash(name, item);
+    }
+
+    function hasMeaningfulLocalData() {
+      const defCodes = new Set((typeof DEFAULT_PRODUCTS !== 'undefined' ? DEFAULT_PRODUCTS : []).map(d => String(d.code)));
+      return sales.length > 0 || customers.length > 0 || products.some(p => !defCodes.has(String(p.code)));
+    }
+
+    /* ---------- Stock: cada código se actualiza de forma atómica ---------- */
+    function pendingStockByCode() {
+      const m = {};
+      stockMovements.forEach(mv => {
+        if (!mv || mv.id == null || sentSets.applied.has(String(mv.id))) return;
+        (m[mv.code] || (m[mv.code] = [])).push(mv);
+      });
+      return m;
+    }
+    function sumDelta(list) { return (list || []).reduce((a, m) => a + Number(m.delta || 0), 0); }
+
+    // Si el stock local cambió sin registrar un movimiento (ej. deshacer, restaurar), se registra el ajuste.
+    function reconcileLocalStock() {
+      const pend = pendingStockByCode();
+      products.forEach(p => {
+        const key = fbKey(p.code);
+        const base = syncState.stockBase[key];
+        if (base === undefined) return;
+        const expected = Math.max(0, base + sumDelta(pend[p.code]));
+        const diff = Number(p.stock || 0) - expected;
+        if (Math.abs(diff) > 1e-9) recordStockMovement(p.code, diff, 'ajuste directo');
+      });
+    }
+
+    async function applyPendingStock(batch) {
+      const pend = pendingStockByCode();
+      const uninit = products.filter(p => syncState.stockBase[fbKey(p.code)] === undefined);
+      const codes = Array.from(new Set([...Object.keys(pend), ...uninit.map(p => String(p.code))]));
+      if (!codes.length) return;
+      // Alta masiva (primer uso): se baja el mapa de stock una sola vez.
+      let cloudMap = null;
+      if (uninit.length > 20) {
+        const r = await fbJson('GET', '/stock');
+        if (!r.ok) throw httpError(r);
+        cloudMap = r.json || {};
+      }
+      const perCode = [];
+      codes.forEach(code => {
+        const key = fbKey(code);
+        const p = products.find(x => String(x.code) === code);
+        const list = (pend[code] || []).slice().reverse();
+        const isUninit = syncState.stockBase[key] === undefined;
+        if (cloudMap && isUninit) {
+          const node = cloudMap[key];
+          if (node === undefined || node === null) {
+            const v0 = p ? Math.max(0, Number(p.stock || 0)) : Math.max(0, sumDelta(list));
+            batch['stock/' + key] = { v: v0, a: list.map(m => String(m.id)).slice(-8) };
+            syncState.stockBase[key] = v0;
+            list.forEach(m => sentSets.applied.add(String(m.id)));
+          } else { perCode.push({ code, key, p, list, isUninit }); }
+        } else { perCode.push({ code, key, p, list, isUninit }); }
+      });
+      await runLimited(perCode, 6, async ({ code, key, p, list, isUninit }) => {
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const r = await fbJson('GET', '/stock/' + key, undefined, { etag: true });
+          if (!r.ok) throw httpError(r);
+          if (r.json === null) {
+            const v0 = p ? Math.max(0, Number(p.stock || 0)) : Math.max(0, sumDelta(list));
+            const w = await fbJson('PUT', '/stock/' + key, { v: v0, a: list.map(m => String(m.id)).slice(-8) }, { ifMatch: r.etag || 'null_etag' });
+            if (w.status === 412) continue;
+            if (!w.ok) throw httpError(w);
+            list.forEach(m => sentSets.applied.add(String(m.id)));
+            syncState.stockBase[key] = v0;
+            return;
+          }
+          let v = Number(r.json.v || 0);
+          const a = Array.isArray(r.json.a) ? r.json.a.map(String) : (r.json.a ? Object.values(r.json.a).map(String) : []);
+          let changed = false;
+          list.forEach(m => {
+            const id = String(m.id);
+            if (!a.includes(id)) { v = Math.max(0, v + Number(m.delta || 0)); a.push(id); changed = true; }
+          });
+          if (changed) {
+            const w = await fbJson('PUT', '/stock/' + key, { v, a: a.slice(-8) }, { ifMatch: r.etag });
+            if (w.status === 412) continue;
+            if (!w.ok) throw httpError(w);
+          }
+          list.forEach(m => sentSets.applied.add(String(m.id)));
+          syncState.stockBase[key] = v;
+          if (isUninit && p) p.stock = Math.max(0, v);
+          return;
+        }
+        throw new Error('Stock: demasiados cambios simultáneos');
+      });
+    }
+
+    async function refreshStockFromCloud(codes) {
+      const map = {};
+      if (!codes) {
+        const r = await fbJson('GET', '/stock');
+        if (!r.ok) throw httpError(r);
+        Object.entries(r.json || {}).forEach(([k, node]) => { map[k] = node; });
+        syncState.stockFullAt = Date.now();
+      } else {
+        await runLimited(codes, 8, async code => {
+          const key = fbKey(code);
+          const r = await fbJson('GET', '/stock/' + key + '/v');
+          if (r.ok && r.json !== null && Number.isFinite(Number(r.json))) map[key] = { v: Number(r.json) };
+        });
+      }
+      const pend = pendingStockByCode();
+      Object.entries(map).forEach(([key, node]) => {
+        if (!node) return;
+        const v = Number(node.v);
+        if (!Number.isFinite(v)) return;
+        const code = fbUnkey(key);
+        syncState.stockBase[key] = v;
+        const p = products.find(x => String(x.code) === code);
+        if (p) p.stock = Math.max(0, v + sumDelta(pend[code]));
+      });
+    }
+
+    /* ---------- SUBIR: solo lo que cambió ---------- */
+    let badKeys = {};
+    async function sendBatch(keys, batch) {
+      const part = {}; keys.forEach(k => { part[k] = batch[k]; });
+      const r = await fbJson('PATCH', '', part);
+      if (r.ok) return;
+      if (r.status === 400) {
+        // Un registro inválido no debe frenar toda la sincronización: se aísla y se omite.
+        if (keys.length > 1) {
+          const mid = Math.ceil(keys.length / 2);
+          await sendBatch(keys.slice(0, mid), batch);
+          await sendBatch(keys.slice(mid), batch);
+          return;
+        }
+        badKeys[keys[0]] = true;
+        console.error('Registro rechazado por Firebase, se omite:', keys[0]);
+        return;
+      }
+      throw httpError(r);
+    }
+
+    let pushInFlight = false, pushQueued = false;
+    // Sube los cambios. Si no hay internet queda "pendiente" y se reintenta sola.
+    async function pushToCloud() {
+      if (!(config.firebaseUrl || '').trim()) { updateSyncBadges('local', '💻 Modo Local'); return; }
+      markPendingPush(true);
+      if (pushInFlight) { pushQueued = true; return; }
+      pushInFlight = true;
+      let ok = false;
+      try {
+        do {
+          pushQueued = false;
+          try { await flushDailyToCloud(); } catch (e) {}
+          const r = await pushToCloudNow();
+          if (r === 'skip') { ok = false; break; }
+          ok = (r === true);
+        } while (pushQueued && ok);
+        if (ok && !pushQueued) markPendingPush(false);
+      } finally { pushInFlight = false; }
+    }
+
+    async function pushToCloudNow() {
+      if (maintenanceResetInProgress) return 'skip';
+      if (!(config.firebaseUrl || '').trim()) return 'skip';
+      try {
+        updateSyncBadges('online', '🔄 Sincronizando...');
+        if (fbAuthConfigured()) await fbEnsureToken();
+        const metaRes = await fbJson('GET', '/meta');
+        if (!metaRes.ok) throw httpError(metaRes);
+        const cloudEmpty = metaRes.json === null;
+        if (cloudEmpty && !hasMeaningfulLocalData()) {
+          updateSyncBadges('online', '☁️ Nube Conectada');
+          return true;
+        }
+        const TS = { '.sv': 'timestamp' };
+        const batch = {};
+        reconcileLocalStock();
+        await applyPendingStock(batch);
+        const newSnap = {};
+        for (const name of MUTABLE_NAMES) {
+          const def = SYNC_DEFS[name];
+          const snap = snapOf(name);
+          const cur = {};
+          const items = def.list().slice();
+          for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            // Con catálogos grandes se cede el control cada tanto para que la caja no se trabe.
+            if (i > 0 && i % 150 === 0) await new Promise(r => setTimeout(r, 0));
+            if (!item) continue;
+            const key = def.keyOf(item);
+            if (!key || key === 'undefined' || key === 'null') continue;
+            const rec = def.rec(item);
+            const h = hashStr(stableStr(rec));
+            cur[key] = h;
+            if (snap[key] !== h) batch[name + '/' + key] = { ...rec, _u: TS };
+          }
+          Object.keys(snap).forEach(key => {
+            if (key in cur) return;
+            if (snap[key] !== 'del') batch[name + '/' + key] = { deleted: true, _u: TS };
+            cur[key] = 'del';
+          });
+          newSnap[name] = cur;
+        }
+        const collected = {};
+        APPEND_NAMES.forEach(name => {
+          const list = name === 'sales' ? sales : (name === 'cashOutflows' ? cashOutflows : (name === 'auditLogs' ? auditLogs : stockMovements));
+          const ids = [];
+          list.forEach(x => {
+            if (!x || x.id == null) return;
+            const id = String(x.id);
+            if (sentSets[name].has(id)) return;
+            batch[name + '/' + fbKey(id)] = { ...cloudClone(x), _u: TS };
+            ids.push(id);
+          });
+          collected[name] = ids;
+        });
+        if (shiftCutoffId > syncState.cutoffSeen) batch['meta/shiftCutoffId'] = shiftCutoffId;
+        Object.keys(badKeys).forEach(k => { delete batch[k]; });
+        const keys = Object.keys(batch);
+        if (keys.length) {
+          const all = Object.keys(batch);
+          const CHUNK = 120;
+          for (let i = 0; i < all.length; i += CHUNK) await sendBatch(all.slice(i, i + CHUNK), batch);
+          const last = { 'meta/updatedAt': TS };
+          if (cloudEmpty) last['meta/schema'] = 5;
+          const r = await fbJson('PATCH', '', last);
+          if (!r.ok) throw httpError(r);
+        }
+        MUTABLE_NAMES.forEach(name => { syncState.snap[name] = newSnap[name]; });
+        APPEND_NAMES.forEach(name => { collected[name].forEach(id => sentSets[name].add(id)); });
+        syncState.cutoffSeen = Math.max(syncState.cutoffSeen, shiftCutoffId);
+        persistSyncState();
+        updateSyncBadges('online', '☁️ Nube Conectada');
+        return true;
+      } catch (e) {
+        console.error('Error de sincronización PASO:', e);
+        updateSyncBadges('offline', '⚠️ Sin conexión: se reintenta solo');
+        return false;
+      }
+    }
+
+    /* ---------- BAJAR: solo lo que cambió ---------- */
+    function tombstoneProduct(code) {
+      if (!deletedProductCodes.some(x => String(x && typeof x === 'object' ? x.code : x) === String(code))) {
+        deletedProductCodes.push({ code: String(code), deletedAt: Date.now() });
+      }
+    }
+    function normalizePulledProduct(rec, old) {
+      const p = { ...rec }; delete p._u; delete p.deleted;
+      p.code = String(p.code);
+      p.name = p.name || 'Producto sin nombre';
+      p.supplier = p.supplier || 'Sin Proveedor';
+      p.category = p.category || 'General';
+      p.price = Number(p.price || 0);
+      p.stock = old ? Number(old.stock || 0) : 0;
+      p.minStock = p.minStock !== undefined ? Number(p.minStock) : 5;
+      p.alertedLow = Boolean(p.alertedLow);
+      p.expiryDate = p.expiryDate || '';
+      p.timedDiscount = p.timedDiscount || null;
+      return p;
+    }
+    function stripMeta(rec) { const r = { ...rec }; delete r._u; delete r.deleted; return r; }
+    function normalizeFolder(rec) {
+      const f = stripMeta(rec);
+      f.subfolders = Array.isArray(f.subfolders) ? f.subfolders : (f.subfolders ? Object.values(f.subfolders) : []);
+      return f;
+    }
+
+    function applyMutable(name, data, ctx) {
+      const def = SYNC_DEFS[name];
+      const snap = snapOf(name);
+      Object.entries(data).forEach(([key, rec]) => {
+        if (!rec) return;
+        ctx.maxU[name] = Math.max(ctx.maxU[name] || 0, Number(rec._u || 0));
+        if (name === 'shared') { applyShared(rec, ctx); return; }
+        const arr = def.list();
+        const idOf = it => def.keyOf(it);
+        const idx = arr.findIndex(it => it && idOf(it) === key);
+        if (rec.deleted) {
+          if (idx >= 0) {
+            if (name === 'products') { tombstoneProduct(arr[idx].code); }
+            arr.splice(idx, 1); ctx.changed[name] = true;
+          }
+          snap[key] = 'del';
+          return;
+        }
+        if (idx >= 0 && !ctx.cloudWins && isDirty(name, arr[idx])) return; // lo que cambió acá y aún no subió, gana
+        let item;
+        if (name === 'products') item = normalizePulledProduct(rec, idx >= 0 ? arr[idx] : null);
+        else if (name === 'customers') { item = stripMeta(rec); item.points = Number(item.points || 0); item.chances = Number(item.chances || 0); item.visits = Number(item.visits || 0); }
+        else if (name === 'folders') item = normalizeFolder(rec);
+        else item = stripMeta(rec);
+        const newHash = recHash(name, item);
+        if (idx >= 0 && recHash(name, arr[idx]) === newHash) { snap[key] = newHash; return; }
+        if (idx >= 0) arr[idx] = item; else arr.push(item);
+        snap[key] = newHash;
+        if (name === 'products') ctx.touched.add(String(item.code));
+        ctx.changed[name] = true;
+      });
+    }
+
+    function applyShared(rec, ctx) {
+      const s = stripMeta(rec);
+      if (isDirty('shared', buildSharedConfig()) && snapOf('shared').cfg !== undefined) return;
+      if (typeof s.pinHash === 'string' && s.pinHash) { config.pinHash = s.pinHash; config.mustChangePin = Boolean(s.mustChangePin); }
+      if (typeof s.entryCodeHash === 'string' && s.entryCodeHash) { config.entryCodeHash = s.entryCodeHash; config.mustChangeEntry = Boolean(s.mustChangeEntry); }
+      if (s.mpAlias) config.mpAlias = s.mpAlias;
+      if (s.pesosPerPoint) config.pesosPerPoint = Number(s.pesosPerPoint);
+      if (s.waBusinessPhone !== undefined) config.waBusinessPhone = s.waBusinessPhone;
+      if (s.waMinDelivery) config.waMinDelivery = Number(s.waMinDelivery);
+      if (s.birthdayMinMonthlySpend !== undefined) config.birthdayMinMonthlySpend = Number(s.birthdayMinMonthlySpend);
+      saveData(KEYS.CONFIG, config);
+      snapOf('shared').cfg = hashStr(stableStr(cloudClone(buildSharedConfig())));
+      ctx.changed.shared = true;
+    }
+
+    function applyAppend(name, data, ctx) {
+      const get = () => (name === 'sales' ? sales : (name === 'cashOutflows' ? cashOutflows : (name === 'auditLogs' ? auditLogs : stockMovements)));
+      const limit = { sales: 1500, cashOutflows: 1500, auditLogs: 300, stockMovements: 10000 }[name];
+      const byId = new Map(get().map(x => [String(x.id), x]));
+      Object.values(data).forEach(rec => {
+        if (!rec) return;
+        ctx.maxU[name] = Math.max(ctx.maxU[name] || 0, Number(rec._u || 0));
+        const r = stripMeta(rec);
+        if (r.id == null) return;
+        const id = String(r.id);
+        if (name === 'stockMovements') {
+          const mine = sentSets.stockMovements.has(id);
+          sentSets.applied.add(id); sentSets.stockMovements.add(id);
+          if (byId.has(id)) return;
+          byId.set(id, r);
+          if (!mine) ctx.touched.add(String(r.code));
+        } else {
+          const old = byId.get(id);
+          // si acá hay una versión modificada que todavía no subió, esa gana
+          if (old && !sentSets[name].has(id)) return;
+          sentSets[name].add(id);
+          if (old && stableStr(old) === stableStr(r)) return;
+          byId.set(id, r);
+        }
+        ctx.changed[name] = true;
+      });
+      const merged = Array.from(byId.values()).sort((a, b) => Number(b.id || 0) - Number(a.id || 0)).slice(0, limit);
+      if (name === 'sales') sales = merged;
+      else if (name === 'cashOutflows') cashOutflows = merged;
+      else if (name === 'auditLogs') auditLogs = merged;
+      else stockMovements = merged;
+    }
+
+    // Después de un reinicio de datos de prueba: se olvida lo que estaba registrado como subido/bajado.
+    function resetSyncBookkeeping(stamp) {
+      ['sales', 'cashOutflows', 'auditLogs', 'stockMovements'].forEach(n => { syncState.cursors[n] = 0; sentSets[n].clear(); });
+      sentSets.applied.clear();
+      syncState.cursors.customers = 0; syncState.cursors.redemptions = 0;
+      syncState.snap.customers = {}; syncState.snap.redemptions = {};
+      syncState.cutoffSeen = 0;
+      if (stamp) syncState.resetSeen = stamp;
+      persistSyncState();
+    }
+
+    // Reinicio de datos de prueba hecho desde otro equipo: se limpia lo transaccional de este.
+    function wipeLocalTransactional() {
+      sales = []; cashOutflows = []; auditLogs = []; stockMovements = []; customers = []; redemptions = [];
+      [KEYS.SALES, KEYS.CASHOUTS, KEYS.AUDIT, KEYS.STOCK_MOVEMENTS, KEYS.CUSTOMERS, KEYS.REDEMPTIONS].forEach(k => localStorage.setItem(k, '[]'));
+      shiftCutoffId = 0; localStorage.setItem(SHIFT_CUTOFF_KEY, '0');
+      resetSyncBookkeeping('');
+    }
+
+    // Los datos de ejemplo que trae la app de fábrica no deben subirse a una nube que ya tiene los reales.
+    function pruneUnchangedDefaults(res, ctx) {
+      const has = (n, key) => Object.prototype.hasOwnProperty.call(res[n] || {}, key);
+      if (typeof DEFAULT_PRODUCTS !== 'undefined') {
+        const defs = new Map(DEFAULT_PRODUCTS.map(d => [String(d.code), d]));
+        for (let i = products.length - 1; i >= 0; i--) {
+          const p = products[i], d = defs.get(String(p.code));
+          if (d && !has('products', fbKey(p.code)) && p.name === d.name && Number(p.price) === Number(d.price)) { products.splice(i, 1); ctx.changed.products = true; }
+        }
+      }
+      if (typeof DEFAULT_FOLDERS !== 'undefined') {
+        const names = new Set(DEFAULT_FOLDERS.map(f => String(f.name)));
+        for (let i = folders.length - 1; i >= 0; i--) {
+          const f = folders[i];
+          if (names.has(String(f.name)) && !f.whatsapp && !f.visitDays && !has('folders', fbKey(f.name))) { folders.splice(i, 1); ctx.changed.folders = true; }
+        }
+      }
+      if (typeof DEFAULT_REWARDS !== 'undefined') {
+        const defs = new Map(DEFAULT_REWARDS.map(d => [String(d.id), d]));
+        for (let i = rewards.length - 1; i >= 0; i--) {
+          const r = rewards[i], d = defs.get(String(r.id));
+          if (d && !has('rewards', fbKey(r.id)) && r.title === d.title && Number(r.pointsCost) === Number(d.pointsCost)) { rewards.splice(i, 1); ctx.changed.rewards = true; }
+        }
+      }
+    }
+
+    let pullInFlight = false;
+    async function pullFromCloud(forceShowToast = false) {
+      if (maintenanceResetInProgress || pullInFlight) return;
+      const base = (config.firebaseUrl || '').trim();
+      if (base && !/^https?:\/\//i.test(base)) {
+        updateSyncBadges('offline', '⚠️ URL sin https://');
+        if (forceShowToast) showToast('La URL de Firebase debe empezar con https://', true);
+        return;
+      }
+      if (!base) { updateSyncBadges('local', '💻 Modo Local'); return; }
+      pullInFlight = true;
+      try {
+        if (fbAuthConfigured()) await fbEnsureToken();
+        const mr = await fbJson('GET', '/meta');
+        if (mr.status === 401 || mr.status === 403) throw new Error('Acceso rechazado por Firebase (HTTP ' + mr.status + ')');
+        if (!mr.ok) throw httpError(mr);
+        const meta = mr.json;
+        if (meta === null) {
+          // La nube está vacía: si este equipo tiene datos propios, los siembra.
+          if (hasMeaningfulLocalData()) await pushToCloud();
+          updateSyncBadges('online', '☁️ Nube Conectada');
+          if (forceShowToast) showToast('☁️ Base en la nube inicializada');
+          return;
+        }
+        updateSyncBadges('online', '☁️ Nube Conectada');
+        const firstLoad = !syncState.cursors.__loaded;
+        const changedMeta = Number(meta.updatedAt || 0) > syncState.metaSeen;
+        if (meta.resetAt && meta.resetAt !== syncState.resetSeen) {
+          wipeLocalTransactional();
+          syncState.resetSeen = meta.resetAt;
+        }
+        if (meta.shiftCutoffId) {
+          shiftCutoffId = Math.max(Number(shiftCutoffId || 0), Number(meta.shiftCutoffId || 0));
+          localStorage.setItem(SHIFT_CUTOFF_KEY, String(shiftCutoffId));
+          syncState.cutoffSeen = Math.max(syncState.cutoffSeen, shiftCutoffId);
+        }
+        if (forceShowToast || changedMeta || firstLoad) syncDailyFromCloud(forceShowToast, meta.resetAt);
+        if (!forceShowToast && !changedMeta && !firstLoad) return;
+
+        const names = [...MUTABLE_NAMES, ...APPEND_NAMES];
+        const results = await Promise.all(names.map(async name => {
+          const cur = syncState.cursors[name] || 0;
+          let query;
+          if (cur > 0) query = 'orderBy=' + encodeURIComponent('"_u"') + '&startAt=' + cur;
+          else if (FIRST_LOAD_LIMIT[name]) query = 'orderBy=' + encodeURIComponent('"_u"') + '&limitToLast=' + FIRST_LOAD_LIMIT[name];
+          const r = await fbJson('GET', '/' + name, undefined, { query });
+          if (!r.ok) throw httpError(r);
+          return [name, r.json || {}];
+        }));
+        // Primera conexión de este equipo a una nube que ya tiene datos: manda la nube.
+        let cloudWins = firstLoad;
+        if (firstLoad && forceShowToast && hasMeaningfulLocalData()) {
+          cloudWins = confirm('La nube ya tiene datos de Paso.\n\nAceptar = usar los datos de la nube en este equipo (recomendado).\nCancelar = subir a la nube los datos de este equipo.');
+        }
+        const ctx = { changed: {}, maxU: {}, touched: new Set(), cloudWins };
+        results.forEach(([name, data]) => {
+          if (MUTABLE_NAMES.includes(name)) applyMutable(name, data, ctx); else applyAppend(name, data, ctx);
+        });
+        if (cloudWins) pruneUnchangedDefaults(Object.fromEntries(results), ctx);
+        if (ctx.changed.redemptions) redemptions = redemptions.sort((a, b) => Number(b.id || 0) - Number(a.id || 0)).slice(0, 500);
+        const needFullStock = !syncState.stockFullAt || Date.now() - syncState.stockFullAt > 30 * 60000 || ctx.touched.size > 40 || firstLoad;
+        if (needFullStock) await refreshStockFromCloud(null);
+        else if (ctx.touched.size) await refreshStockFromCloud(Array.from(ctx.touched));
+        Object.entries(ctx.maxU).forEach(([n, u]) => { if (u > (syncState.cursors[n] || 0)) syncState.cursors[n] = u; });
+        syncState.cursors.__loaded = 1;
+        syncState.metaSeen = Number(meta.updatedAt || 0);
+        // guardar en este equipo lo que llegó
+        const KEYMAP = { products: KEYS.PRODUCTS, customers: KEYS.CUSTOMERS, folders: KEYS.FOLDERS, rewards: KEYS.REWARDS, redemptions: KEYS.REDEMPTIONS, sales: KEYS.SALES, cashOutflows: KEYS.CASHOUTS, auditLogs: KEYS.AUDIT, stockMovements: KEYS.STOCK_MOVEMENTS };
+        const VARS = { products: () => products, customers: () => customers, folders: () => folders, rewards: () => rewards, redemptions: () => redemptions, sales: () => sales, cashOutflows: () => cashOutflows, auditLogs: () => auditLogs, stockMovements: () => stockMovements };
+        Object.keys(ctx.changed).forEach(n => { if (KEYMAP[n]) saveData(KEYMAP[n], VARS[n]()); });
+        if (ctx.touched.size || needFullStock) saveData(KEYS.PRODUCTS, products);
+        persistSyncState();
+        syncFoldersFromProducts();
+        refreshAllActiveViews();
+        renderShiftCashOutList();
+        if (forceShowToast) showToast('✓ Datos sincronizados con la nube');
+      } catch (e) {
+        updateSyncBadges('offline', '⚠️ Sin conexión (Local OK)');
+        if (forceShowToast) showToast(/Acceso rechazado/.test(String(e && e.message)) ? 'Firebase rechazó el acceso: revisá el email, la contraseña y las reglas de la base.' : 'No se pudo conectar a la nube (revisá internet o la URL)', true);
+      } finally { pullInFlight = false; }
+    }
+
+    function manualSyncNow() {
+      if (!(config.firebaseUrl || '').trim()) {
+        updateSyncBadges('local', '💻 Modo Local');
+        showToast('⚠️ No hay URL de Firebase configurada (estás en Modo Local)', true);
+        return;
+      }
+      pullFromCloud(true);
+    }
+
+    function refreshAllActiveViews() {
+      renderQuickButtons();
+      renderSelectedCustomerUI();
+      renderLowStockIndicators();
+      if (document.getElementById('adminModal').classList.contains('open')) {
+        renderFoldersAndProducts();
+        renderSales('today');
+        renderBusinessSummary();
+        renderAdminCustomers();
+      }
+      if (mobileUnlocked) {
+        renderMobileDashboard();
+      }
+    }
+
+    setInterval(() => {
+      if (getFirebaseEndpoint()) {
+        pullFromCloud(false);
+      }
+    }, 5000);

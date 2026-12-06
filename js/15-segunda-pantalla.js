@@ -1,0 +1,296 @@
+    /* =========================================================
+       SECOND SCREEN LAUNCHER & CUSTOMER DISPLAY CONTROLLER
+       ========================================================= */
+    function openSecondScreen() {
+      const baseUrl = window.location.href.split('?')[0];
+      window.open(baseUrl + '?screen=cliente', 'PasoSegundaPantalla', 'width=1280,height=720');
+      broadcastState('INIT');
+    }
+
+    function toggleFullScreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    let promoIdx = 0;
+    let promoInterval = null;
+    let thanksTimeout = null;
+
+    function initCustomerScreen() {
+      document.body.classList.add('customer-mode');
+      document.getElementById('cashierView').style.display = 'none';
+      document.getElementById('mobileOwnerView').style.display = 'none';
+      document.getElementById('customerView').style.display = 'flex';
+
+      startPromoLoop();
+
+      const initial = loadData(KEYS.LIVE_STATE, null);
+      if (initial) applyCustomerState(initial);
+
+      if (channel) {
+        channel.onmessage = (ev) => applyCustomerState(ev.data);
+      }
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === KEYS.LIVE_STATE && ev.newValue) {
+          applyCustomerState(JSON.parse(ev.newValue));
+        }
+      });
+    }
+
+    function getWeightedPromoPlaylist() {
+      if (!promos || promos.length === 0) return [];
+      const playlist = [];
+      promos.forEach(p => {
+        playlist.push(p);
+        if (p.featured) playlist.push(p);
+      });
+      return playlist;
+    }
+
+    function startPromoLoop() {
+      renderCurrentPromo();
+      clearInterval(promoInterval);
+      promoInterval = setInterval(() => {
+        const list = getWeightedPromoPlaylist();
+        if (list.length > 0) {
+          promoIdx = (promoIdx + 1) % list.length;
+          renderCurrentPromo();
+        }
+      }, 6500);
+    }
+
+    function renderCurrentPromo() {
+      const stage = document.getElementById('custPromoStage');
+      const list = getWeightedPromoPlaylist();
+      stage.classList.remove('promo-anim-fade', 'promo-anim-slide-up', 'promo-anim-slide-side', 'promo-anim-zoom');
+
+      if (list.length === 0) {
+        stage.style.background = '#050505';
+        stage.style.color = '#ffffff';
+        stage.innerHTML = `<h1 class="promo-headline">BIENVENIDOS A PASO</h1><p class="promo-desc">Bebidas y Mini Market</p>`;
+        return;
+      }
+      const p = list[promoIdx % list.length];
+      const motion = p.motion || 'fade';
+      const motionClass = motion === 'slide-up' ? 'promo-anim-slide-up'
+        : (motion === 'slide-side' ? 'promo-anim-slide-side'
+        : (motion === 'zoom' ? 'promo-anim-zoom' : 'promo-anim-fade'));
+
+      const bg = p.bgColor || '#050505';
+      const fg = p.textColor || '#ffffff';
+      const scale = Number(p.fontScale || 1);
+
+      stage.style.background = bg;
+      stage.style.color = fg;
+      void stage.offsetWidth;
+      stage.classList.add(motionClass);
+
+      if (p.type === 'media') {
+        if (p.mediaType === 'video') {
+          stage.innerHTML = `<video class="promo-media" src="${p.dataUrl}" autoplay muted loop playsinline></video>`;
+        } else {
+          stage.innerHTML = `<img class="promo-media" src="${p.dataUrl}" alt="Promo" />`;
+        }
+      } else {
+        const titlePx = (4.2 * scale).toFixed(2);
+        const descPx = (1.65 * scale).toFixed(2);
+        const pricePx = (4.6 * scale).toFixed(2);
+        stage.innerHTML = `
+          <div class="promo-tag" style="border-color:${fg}; color:${fg};">${p.tag || 'PROMO'}</div>
+          <div class="promo-headline" style="color:${fg}; font-size:${titlePx}rem;">${escapeHtml(p.title)}</div>
+          <div class="promo-desc" style="color:${fg}; opacity:0.88; font-size:${descPx}rem;">${p.desc || ''}</div>
+          ${p.price ? `<div class="promo-price" style="color:${fg}; border-color:${fg}; font-size:${pricePx}rem;">${p.price}</div>` : ''}
+        `;
+      }
+    }
+
+    function applyCustomerState(state) {
+      if (!state) return;
+      if (state.config) config = state.config;
+      if (state.promos) promos = state.promos;
+
+      const promoStage = document.getElementById('custPromoStage');
+      const cartStage = document.getElementById('custCartStage');
+      const thanksStage = document.getElementById('custThanksStage');
+
+      if (state.eventType === 'SALE_COMPLETED') {
+        cartStage.classList.remove('active');
+        promoStage.style.display = 'none';
+        thanksStage.classList.add('active');
+
+        const subEl = document.getElementById('custThanksSub');
+        const ls = state.extra && state.extra.loyaltySummary;
+        if (ls) {
+          subEl.innerHTML = `🎯 ¡Hola <strong style="color:#fff;">${escapeHtml(ls.name)}</strong>! Sumaste <strong style="color:#fbbf24;">+${ls.earnedPoints} pts</strong> · Saldo total: <strong style="color:#fbbf24;">${ls.newBalance} pts</strong>`;
+        } else {
+          subEl.textContent = 'Paso — Bebidas y Mini Market';
+        }
+
+        clearTimeout(thanksTimeout);
+        thanksTimeout = setTimeout(() => {
+          thanksStage.classList.remove('active');
+          promoStage.style.display = 'flex';
+        }, 4000);
+        return;
+      }
+
+      if (!state.cart || state.cart.length === 0) {
+        thanksStage.classList.remove('active');
+        cartStage.classList.remove('active');
+        promoStage.style.display = 'flex';
+        return;
+      }
+
+      thanksStage.classList.remove('active');
+      promoStage.style.display = 'none';
+      cartStage.classList.add('active');
+
+      const listEl = document.getElementById('custItemsList');
+      listEl.innerHTML = '';
+      let total = 0;
+
+      state.cart.forEach(item => {
+        const sub = item.price * item.qty;
+        total += sub;
+        const row = document.createElement('div');
+        row.className = 'cust-row';
+        row.innerHTML = `
+          <div>
+            <span class="cust-row-qty">${item.qty}x</span>
+            <span class="cust-row-name">${escapeHtml(item.name)}</span>
+          </div>
+          <div class="cust-row-sub">${formatMoney(sub)}</div>
+        `;
+        listEl.appendChild(row);
+      });
+
+      document.getElementById('custTotalVal').textContent = formatMoney(total);
+
+      const loyBadge = document.getElementById('custLoyaltyBadge');
+      if (state.customerInfo) {
+        loyBadge.textContent = `🎯 ${state.customerInfo.name} · Tenés ${state.customerInfo.points} pts (+${state.customerInfo.earnedNow} pts con esta compra)`;
+        loyBadge.classList.add('visible');
+      } else {
+        loyBadge.classList.remove('visible');
+      }
+
+      const qrCard = document.getElementById('custQrCard');
+      const qrAmtLabel = document.getElementById('custQrAmountLabel');
+      if (state.qrActive) {
+        const amt = (state.qrDisplayAmount !== null && state.qrDisplayAmount !== undefined) ? state.qrDisplayAmount : total;
+        const qrContent = (state.mpQrPayload && amt === total) ? state.mpQrPayload : `${config.mpAlias}|TOTAL:${amt}`;
+        renderQrInto(document.getElementById('custQrContainer'), qrContent);
+        qrCard.classList.add('visible');
+        if (amt < total) {
+          qrAmtLabel.textContent = `Pago mixto · Transferir por QR: ${formatMoney(amt)}`;
+          qrAmtLabel.style.display = 'block';
+        } else {
+          qrAmtLabel.style.display = 'none';
+        }
+      } else {
+        qrCard.classList.remove('visible');
+        qrAmtLabel.style.display = 'none';
+      }
+    }
+
+    function updateClocks() {
+      const now = new Date();
+      const t = now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const c1 = document.getElementById('cashierClock');
+      const c2 = document.getElementById('custClock');
+      if (c1) c1.textContent = t;
+      if (c2) c2.textContent = t;
+    }
+    setInterval(updateClocks, 1000);
+    updateClocks();
+
+    const BACKUP_DATE_KEY = 'paso_pos_last_backup_date_v1';
+    let eodReminderDismissed = false;
+
+    function downloadFullBackupWithMark() {
+      downloadFullBackup();
+      const todayStr = new Date().toLocaleDateString('es-AR');
+      localStorage.setItem(BACKUP_DATE_KEY, todayStr);
+      const banner = document.getElementById('eodBackupBanner');
+      if (banner) banner.style.display = 'none';
+    }
+
+    function dismissEodBackupBanner() {
+      eodReminderDismissed = true;
+      const banner = document.getElementById('eodBackupBanner');
+      if (banner) banner.style.display = 'none';
+    }
+
+    function checkEndOfDayBackupReminder() {
+      if (eodReminderDismissed) return;
+      const now = new Date();
+      const hour = now.getHours();
+      const todayStr = now.toLocaleDateString('es-AR');
+      const lastBackupDate = localStorage.getItem(BACKUP_DATE_KEY) || '';
+      const todaySalesCount = filterSalesByPeriod('today').length;
+      const banner = document.getElementById('eodBackupBanner');
+      if (!banner) return;
+
+      if (hour >= 20 && todaySalesCount > 0 && lastBackupDate !== todayStr) {
+        banner.style.display = 'flex';
+      } else {
+        banner.style.display = 'none';
+      }
+    }
+    setInterval(checkEndOfDayBackupReminder, 60000);
+
+    // Keyboard shortcuts for cashier speed (F2 Cash, F4 QR, F8 Mixed, Esc close modals)
+    document.addEventListener('keydown', (e) => {
+      if (document.body.classList.contains('customer-mode')) return;
+      if (document.getElementById('mobileOwnerView')?.style.display === 'flex') return;
+
+      const anyModalOpen = Array.from(document.querySelectorAll('.modal-backdrop')).some(m => m.classList.contains('open'));
+
+      if (e.key === 'Escape') {
+        if (document.getElementById('qrModal')?.classList.contains('open')) {
+          cancelQrView();
+          return;
+        }
+        if (document.getElementById('mixedModal')?.classList.contains('open')) {
+          cancelMixedView();
+          return;
+        }
+        document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
+        focusScanner();
+        return;
+      }
+
+      if (anyModalOpen) return;
+
+      if (e.key === 'F2') {
+        e.preventDefault();
+        openCashModal();
+      } else if (e.key === 'F4') {
+        e.preventDefault();
+        triggerQrPayment();
+      } else if (e.key === 'F8') {
+        e.preventDefault();
+        openMixedModal();
+      }
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('screen') === 'cliente') {
+      initCustomerScreen();
+    } else {
+      renderQuickButtons();
+      renderCart();
+      renderSelectedCustomerUI();
+      renderLowStockIndicators();
+      checkEndOfDayBackupReminder();
+      broadcastState('INIT');
+      if (getFirebaseEndpoint()) pullFromCloud(false);
+      let wasUnlocked = false;
+      try { wasUnlocked = sessionStorage.getItem(ENTRY_UNLOCKED_SESSION_KEY) === '1'; } catch (e) {}
+      if (!wasUnlocked && !entrySessionUnlocked) {
+        openEntryGateModal();
+      }
+    }

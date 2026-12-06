@@ -8439,6 +8439,47 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       }).filter(r => r && r.suggested > 0);
     }
 
+    function getSupplierPhone(supplierName) {
+      const supplier = folders.find(f => String(f.name || '').toLowerCase() === String(supplierName || '').toLowerCase());
+      return supplier && supplier.whatsapp ? String(supplier.whatsapp) : '';
+    }
+
+    function configureSupplierWhatsApp(supplierName) {
+      let supplier = folders.find(f => String(f.name || '').toLowerCase() === String(supplierName || '').toLowerCase());
+      if (!supplier) {
+        supplier = { name: supplierName, subfolders: [] };
+        folders.push(supplier);
+      }
+      const current = supplier.whatsapp || '';
+      const entered = prompt(`Teléfono de WhatsApp de ${supplierName}\nIngresalo con código de país y área, solo números (Argentina: 549 + característica + número).`, current);
+      if (entered === null) return;
+      const digits = entered.replace(/\D/g, '');
+      if (digits && digits.length < 10) { showToast('Ingresá el teléfono completo con código de país y área', true); return; }
+      supplier.whatsapp = digits;
+      saveData(KEYS.FOLDERS, folders);
+      pushToCloud();
+      renderRestockSuggestions();
+      showToast(digits ? '✓ Teléfono de WhatsApp guardado para ' + supplierName : 'Teléfono eliminado');
+    }
+
+    function sendRestockWhatsApp(supplierName) {
+      const supplierRows = getRestockEditedRows().filter(r => r.supplier === supplierName);
+      if (!supplierRows.length) { showToast('No hay productos con cantidad para pedir a este proveedor', true); return; }
+      let phone = getSupplierPhone(supplierName);
+      if (!phone) {
+        configureSupplierWhatsApp(supplierName);
+        phone = getSupplierPhone(supplierName);
+        if (!phone) return;
+      }
+      const periodDays = Number(document.getElementById('restockCoverageDays')?.value || 15);
+      const lines = supplierRows.map(r => `• ${r.name}: ${r.suggested} unidades`).join('\n');
+      const totalUnits = supplierRows.reduce((sum, r) => sum + r.suggested, 0);
+      const message = `Hola, ¿cómo estás? Te paso lo que necesito para el próximo pedido (${periodDays} días):\n\n${lines}\n\nTotal: ${totalUnits} unidades. ¡Muchas gracias!`;
+      const url = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+      window.open(url, '_blank');
+    }
+
+
     function exportRestockCSV() {
       const rows = getRestockEditedRows();
       if (!rows.length) { showToast('No hay cantidades para exportar', true); return; }

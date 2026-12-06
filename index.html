@@ -2159,6 +2159,7 @@
         <button class="tab-btn active" onclick="switchAdminTab('tabProducts', this)">📦 Productos y Stock</button>
         <button class="tab-btn" onclick="switchAdminTab('tabSales', this)">📊 Ventas y Turnos</button>
         <button class="tab-btn" onclick="switchAdminTab('tabRotation', this)">🏆 Rotación</button>
+        <button class="tab-btn" onclick="switchAdminTab('tabRestock', this)">📦 Reposición inteligente</button>
         <button class="tab-btn" onclick="switchAdminTab('tabCustomers', this)">🎯 Clientes y Puntos</button>
         <button class="tab-btn" onclick="switchAdminTab('tabPromos', this)">🎬 Promos 2da Pantalla</button>
         <button class="tab-btn" onclick="switchAdminTab('tabConfig', this)">☁️ Nube, WhatsApp y PIN</button>
@@ -2461,6 +2462,24 @@
             </table>
           </div>
         </div>
+      </div>
+
+      <!-- TAB: INTELLIGENT RESTOCK (MOBILE ADMIN) -->
+      <div class="tab-content" id="tabRestock">
+        <div style="background:#111827;border:1px solid #374151;border-radius:12px;padding:14px;margin-bottom:14px;">
+          <h4 style="margin:0 0 7px;color:#fbbf24;">📦 Reposición semanal sugerida</h4>
+          <div style="font-size:.84rem;color:#d4d4d8;line-height:1.5;">Calcula una propuesta por proveedor usando las ventas registradas, el stock actual y el stock mínimo. La recomendación se actualiza a medida que se acumulan ventas. <b>No genera pedidos ni modifica el stock:</b> vos revisás y decidís qué comprar.</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center;">
+            <label style="font-size:.82rem;color:#d4d4d8;">Cobertura objetivo
+              <select id="restockCoverageDays" class="input-ctrl" style="width:auto;display:inline-block;margin-left:5px;" onchange="renderRestockSuggestions()"><option value="7">7 días</option><option value="14" selected>14 días</option><option value="21">21 días</option></select>
+            </label>
+            <button class="btn btn-white" onclick="renderRestockSuggestions()">🔄 Recalcular</button>
+            <button class="btn btn-green" onclick="exportRestockCSV()">⬇️ Descargar pedido CSV</button>
+          </div>
+        </div>
+        <div id="restockSummary" class="ranking-grid" style="margin-bottom:14px;"></div>
+        <div id="restockSupplierGroups"></div>
+        <div id="restockMethodNote" style="font-size:.78rem;color:#a1a1aa;margin-top:12px;line-height:1.5;"></div>
       </div>
 
       <!-- TAB 4: CUSTOMERS & POINTS -->
@@ -6536,6 +6555,7 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       btnEl.classList.add('active');
       document.getElementById(tabId).classList.add('active');
       if (tabId === 'tabCustomers') renderAdminCustomers();
+      if (tabId === 'tabRestock') renderRestockSuggestions();
     }
 
     /* =========================================================
@@ -8287,6 +8307,107 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       showToast(`✓ Cierre de turno por ${closedBy} registrado · Turno actual en $ 0`);
       pushToCloud();
       focusScanner();
+    }
+
+    let currentRestockRows = [];
+
+    function restockEscape(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+
+    function buildRestockRecommendations() {
+      const now = Date.now();
+      const historyDays = 28;
+      const cutoff = now - historyDays * 86400000;
+      const sold = Object.create(null);
+      let validSales = 0;
+      sales.forEach(s => {
+        if (!s || s.entryType === 'SHIFT_CLOSE') return;
+        const stamp = new Date(s.isoDate || '').getTime();
+        if (!Number.isFinite(stamp) || stamp < cutoff || stamp > now + 86400000) return;
+        validSales++;
+        (s.items || []).forEach(it => {
+          const code = String(it.code || '');
+          if (!code) return;
+          sold[code] = (sold[code] || 0) + Math.max(0, Number(it.qty || 0));
+        });
+      });
+
+      const coverage = Number(document.getElementById('restockCoverageDays')?.value || 14);
+      const rows = products.map(p => {
+        const qty28 = Number(sold[p.code] || 0);
+        const avgDaily = qty28 / historyDays;
+        const stock = Math.max(0, Number(p.stock || 0));
+        const minStock = Math.max(0, Number(p.minStock || 0));
+        // 25% safety buffer over the selected coverage. Existing stock is deducted.
+        let target = Math.ceil(avgDaily * coverage * 1.25);
+        let suggested = Math.max(0, target - stock);
+        let basis = 'Historial 28 días';
+        // With no sales yet, avoid inventing demand. Only use minStock as a basic alert.
+        if (qty28 === 0) {
+          basis = 'Sin ventas en 28 días';
+          suggested = 0;
+        } else if (validSales < 7) {
+          basis = 'Datos iniciales';
+        }
+        return { code:String(p.code || ''), name:p.name || 'Producto sin nombre', supplier:p.supplier || 'Sin Proveedor', stock, minStock, qty28, avgDaily, suggested, basis, price:Number(p.price || 0) };
+      }).filter(r => r.suggested > 0)
+        .sort((a,b) => a.supplier.localeCompare(b.supplier,'es') || b.suggested-a.suggested);
+      return { rows, validSales, coverage };
+    }
+
+    function renderRestockSuggestions() {
+      const host = document.getElementById('restockSupplierGroups');
+      if (!host) return;
+      const result = buildRestockRecommendations();
+      currentRestockRows = result.rows;
+      const units = result.rows.reduce((sum,r) => sum + r.suggested, 0);
+      const supplierCount = new Set(result.rows.map(r => r.supplier)).size;
+      const estimatedCost = result.rows.reduce((sum,r) => sum + r.suggested * r.price, 0);
+      document.getElementById('restockSummary').innerHTML = `
+        <div class="ranking-card"><div style="color:#a1a1aa;font-size:.8rem;">Productos para revisar</div><div style="font-size:1.55rem;font-weight:800;color:#fbbf24;">${result.rows.length}</div></div>
+        <div class="ranking-card"><div style="color:#a1a1aa;font-size:.8rem;">Proveedores</div><div style="font-size:1.55rem;font-weight:800;">${supplierCount}</div></div>
+        <div class="ranking-card"><div style="color:#a1a1aa;font-size:.8rem;">Unidades sugeridas</div><div style="font-size:1.55rem;font-weight:800;color:#34d399;">${units}</div></div>
+        <div class="ranking-card"><div style="color:#a1a1aa;font-size:.8rem;">Valor a precio de venta* </div><div style="font-size:1.25rem;font-weight:800;">${formatMoney(estimatedCost)}</div></div>`;
+      if (!result.rows.length) {
+        host.innerHTML = `<div class="ranking-card" style="text-align:center;padding:22px;color:#a1a1aa;">Por ahora no hay productos que necesiten reposición según las ventas y el stock mínimo. Cuando se acumulen ventas, aparecerán las sugerencias acá.</div>`;
+      } else {
+        const groups = new Map();
+        result.rows.forEach(r => { if (!groups.has(r.supplier)) groups.set(r.supplier, []); groups.get(r.supplier).push(r); });
+        host.innerHTML = Array.from(groups.entries()).map(([supplier,items],idx) => `
+          <section class="ranking-card" style="margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+              <h4 style="margin:0;color:#fbbf24;">🏭 ${restockEscape(supplier)}</h4>
+              <span class="badge badge-folder">${items.length} productos · ${items.reduce((a,x)=>a+x.suggested,0)} unidades</span>
+            </div>
+            <div style="overflow-x:auto;"><table style="width:100%;min-width:560px;"><thead><tr><th>Producto</th><th>Stock</th><th>Vendió (28d)</th><th>Prom./día</th><th>Comprar</th></tr></thead><tbody>
+            ${items.map(r => `<tr><td><b>${restockEscape(r.name)}</b><div style="font-size:.7rem;color:#a1a1aa;">${restockEscape(r.code)} · ${restockEscape(r.basis)}</div></td><td>${r.stock}</td><td>${r.qty28}</td><td>${r.avgDaily.toFixed(2)}</td><td><input class="input-ctrl restock-qty-input" data-code="${restockEscape(r.code)}" type="number" min="0" step="1" value="${r.suggested}" style="width:86px;padding:7px;" aria-label="Cantidad a comprar de ${restockEscape(r.name)}"></td></tr>`).join('')}
+            </tbody></table></div>
+          </section>`).join('');
+      }
+      document.getElementById('restockMethodNote').textContent = `Cálculo inicial: ventas de los últimos 28 días ÷ 28 × ${result.coverage} días de cobertura + 25% de margen, menos el stock actual. Sin ventas en 28 días, no recomienda comprar automáticamente para evitar sobrecomprar; primero conviene revisar el producto. Se analizaron ${result.validSales} tickets de venta válidos. *El costo estimado usa el precio de venta porque el catálogo actual no tiene un costo de compra confiable; no representa el costo real del pedido.`;
+    }
+
+    function getRestockEditedRows() {
+      const inputs = Array.from(document.querySelectorAll('#restockSupplierGroups .restock-qty-input'));
+      return inputs.map(input => {
+        const base = currentRestockRows.find(r => r.code === input.dataset.code);
+        if (!base) return null;
+        return { ...base, suggested: Math.max(0, Math.floor(Number(input.value || 0))) };
+      }).filter(r => r && r.suggested > 0);
+    }
+
+    function exportRestockCSV() {
+      const rows = getRestockEditedRows();
+      if (!rows.length) { showToast('No hay cantidades para exportar', true); return; }
+      const csvRows = [['Proveedor','Codigo','Producto','Stock actual','Vendidas ultimos 28 dias','Cantidad a comprar']];
+      rows.forEach(r => csvRows.push([r.supplier,r.code,r.name,r.stock,r.qty28,r.suggested]));
+      const csv = csvRows.map(row => row.map(v => `"${String(v).replace(/"/g,'""')}"`).join(';')).join('\r\n');
+      const blob = new Blob(['\uFEFF'+csv], {type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob); const a = document.createElement('a');
+      a.href=url; a.download=`Reposicion_PASO_${new Date().toISOString().slice(0,10)}.csv`;
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+      showToast(`✓ Lista de reposición exportada (${rows.length} productos)`);
     }
 
     function computeRotationStats(period) {

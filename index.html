@@ -3476,9 +3476,18 @@
           });
           if (writeRes.status === 412) continue; // Otro dispositivo escribió primero: releer y fusionar.
           if (!writeRes.ok) throw new Error('Escritura Firebase HTTP ' + writeRes.status);
+          // Adoptar en este dispositivo el resultado canónico fusionado que quedó en Firebase.
+          sales = mergeById(merged.sales, sales, 1500);
+          cashOutflows = mergeById(merged.cashOutflows, cashOutflows, 1500);
+          shiftCutoffId = Math.max(Number(shiftCutoffId || 0), Number(merged.shiftCutoffId || 0));
+          saveData(KEYS.SALES, sales);
+          saveData(KEYS.CASHOUTS, cashOutflows);
+          localStorage.setItem(SHIFT_CUTOFF_KEY, String(shiftCutoffId));
           lastSyncedAt = Number(merged.updatedAt);
           saveData(KEYS.LAST_SYNC, lastSyncedAt);
           updateSyncBadges('online', '☁️ Nube Conectada');
+          refreshAllActiveViews();
+          renderShiftCashOutList();
           return;
         }
         throw new Error('Demasiados cambios simultáneos; reintentar sincronización');
@@ -8148,7 +8157,7 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       const diff = counted - currentShiftSystemCash;
       const diffText = diff === 0 ? '$ 0 (Exacto)' : (diff > 0 ? `+${formatMoney(diff)}` : `-${formatMoney(Math.abs(diff))}`);
       const now = new Date();
-      const closeId = Date.now();
+      const closeId = generateUniqueNumericId();
 
       const shiftOutsSnapshot = getShiftCashOutflows().map(o => ({
         id: o.id,
@@ -8178,16 +8187,24 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       };
 
       sales.unshift(closeEntry);
-      shiftCutoffId = closeId;
+      shiftCutoffId = Math.max(Number(shiftCutoffId || 0), Number(closeId));
       localStorage.setItem(SHIFT_CUTOFF_KEY, String(shiftCutoffId));
       saveData(KEYS.SALES, sales);
       saveData(KEYS.CASHOUTS, cashOutflows);
-      pushToCloud();
-      closeModal('shiftCloseModal');
+
+      // Reiniciar inmediatamente los acumuladores del turno en la interfaz local.
+      currentShiftSystemCash = 0;
+      currentShiftSystemQr = 0;
+      currentShiftCount = 0;
+      currentShiftTotal = 0;
+      renderShiftCashOutList();
+      refreshAllActiveViews();
       if (document.getElementById('adminModal')?.classList.contains('open')) {
-        renderSales('shift');
+        renderSales(activeSalesFilter || 'shift');
       }
+      closeModal('shiftCloseModal');
       showToast(`✓ Cierre de turno por ${closedBy} registrado · Turno actual en $ 0`);
+      pushToCloud();
       focusScanner();
     }
 

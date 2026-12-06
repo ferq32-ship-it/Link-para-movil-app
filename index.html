@@ -1284,6 +1284,40 @@
 
       /* Keep compact 2-column grids where appropriate on phones */
 
+      /* Products & stock: allow horizontal swipe to reach Price, Stock and Actions.
+         This wrapper is intentionally limited to the mobile build. */
+      #tabProducts .products-layout,
+      #tabProducts .products-layout > div {
+        min-width: 0;
+        max-width: 100%;
+      }
+      #tabProducts #adminProductsTableWrap {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        overflow-x: auto !important;
+        overflow-y: hidden;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior-x: contain;
+        touch-action: pan-x pan-y;
+        scrollbar-width: thin;
+      }
+      #tabProducts #adminProductsTableWrap .admin-products-table {
+        width: max-content;
+        min-width: 820px;
+        table-layout: auto;
+      }
+      #tabProducts #adminProductsTableWrap th,
+      #tabProducts #adminProductsTableWrap td {
+        white-space: nowrap;
+      }
+      #tabProducts #adminProductsTableWrap td:nth-child(3),
+      #tabProducts #adminProductsTableWrap td:nth-child(4) {
+        white-space: normal;
+        min-width: 135px;
+        max-width: 190px;
+      }
+
       /* Responsive horizontal scroll wrapper for dense data tables */
       .cart-table-wrap,
       #tabProducts > div > div:last-child,
@@ -2241,8 +2275,8 @@
               />
             </div>
 
-            <div style="background:#050505; border:1px solid #27272a; border-radius:12px; overflow:hidden;">
-              <table>
+            <div id="adminProductsTableWrap" class="admin-products-table-wrap" style="background:#050505; border:1px solid #27272a; border-radius:12px; overflow-x:auto; overflow-y:hidden;">
+              <table class="admin-products-table">
                 <thead>
                   <tr>
                     <th style="width:38px; text-align:center;">

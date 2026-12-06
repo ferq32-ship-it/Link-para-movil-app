@@ -6535,23 +6535,28 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
     }
 
     function verifyPin() {
-      const entered = document.getElementById('pinInput').value;
-      if (entered === config.pin) {
+      const input = document.getElementById('pinInput');
+      const entered = String(input?.value || '').trim();
+      const expected = String(config?.pin ?? DEFAULT_CONFIG.pin).trim();
+      if (entered === expected) {
         closeModal('pinModal');
         openAdminPanel();
       } else {
-        playBeep(false);
+        try { playBeep(false); } catch (e) {}
         showToast('PIN incorrecto', true);
-        document.getElementById('pinInput').value = '';
+        if (input) { input.value = ''; input.focus(); }
       }
     }
 
     function openAdminPanel() {
-      renderFoldersAndProducts();
-      renderSales('shift');
-      renderBusinessSummary(7);
-      renderAdminCustomers();
-      renderAdminPromos();
+      // Mostrar el panel antes de renderizar sus secciones: un error aislado
+      // en una tabla no debe dejar al usuario sin respuesta al ingresar el PIN.
+      document.getElementById('adminModal').classList.add('open');
+      try { renderFoldersAndProducts(); } catch (e) { console.error('Error cargando productos del panel', e); }
+      try { renderSales('shift'); } catch (e) { console.error('Error cargando ventas del panel', e); }
+      try { renderBusinessSummary(7); } catch (e) { console.error('Error cargando resumen del negocio', e); }
+      try { renderAdminCustomers(); } catch (e) { console.error('Error cargando clientes del panel', e); }
+      try { renderAdminPromos(); } catch (e) { console.error('Error cargando promociones del panel', e); }
       document.getElementById('pesosPerPointInput').value = config.pesosPerPoint || 100;
       if (document.getElementById('chanceStepPesosInput')) {
         document.getElementById('chanceStepPesosInput').value = config.chanceStepPesos !== undefined ? config.chanceStepPesos : 10000;
@@ -6572,7 +6577,6 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       document.getElementById('firebaseSecretInput').value = config.firebaseSecret || '';
       document.getElementById('tgBotTokenInput').value = config.tgBotToken || '';
       document.getElementById('tgChatIdInput').value = config.tgChatId || '';
-      document.getElementById('adminModal').classList.add('open');
     }
 
     function switchAdminTab(tabId, btnEl) {

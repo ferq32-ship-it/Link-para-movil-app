@@ -2224,7 +2224,7 @@
                 <button class="btn" style="padding:7px 11px; font-size:0.82rem; border-color:#8b5cf6; color:#c4b5fd;" onclick="openCombosModal()" title="Configurar combos o packs automáticos en caja">
                   🎁 Combos / Packs
                 </button>
-                <button class="btn btn-green" style="padding:7px 11px; font-size:0.82rem;" onclick="exportCatalogForWhatsapp()" title="Exportar planilla y fotos de productos para catálogo de WhatsApp">
+                <button class="btn btn-green" style="padding:7px 11px; font-size:0.82rem;" onclick="exportCatalogForWhatsapp()" title="Exportar catálogo de productos para WhatsApp">
                   📤 Exportar WhatsApp
                 </button>
               </div>
@@ -2703,7 +2703,7 @@
         <div style="background:#050505; border:1px solid #27272a; padding:18px; border-radius:12px;">
           <h4 style="margin-bottom:8px;">💾 Copia de Seguridad (Respaldo Local en Archivo)</h4>
           <p style="font-size:0.86rem; color:#a1a1aa; margin-bottom:14px;">
-            Descargá un respaldo completo con tus proveedores, carpetas, productos, fotos, clientes con puntos, premios, ventas y configuración.
+            Descargá un respaldo completo con tus proveedores, carpetas, productos, clientes con puntos, premios, ventas y configuración.
           </p>
           <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
             <button class="btn btn-green" onclick="downloadFullBackup()">
@@ -3122,16 +3122,18 @@
       LIVE_STATE: 'paso_pos_live_state_v1',
       LAST_SYNC: 'paso_pos_last_sync_v1',
       COMBOS: 'paso_pos_combos_v1',
-      CASHOUTS: 'paso_pos_cashouts_v1'
+      CASHOUTS: 'paso_pos_cashouts_v1',
+      STOCK_MOVEMENTS: 'paso_pos_stock_movements_v1',
+      DELETED_PRODUCTS: 'paso_pos_deleted_products_v1'
     };
 
     const DEFAULT_PRODUCTS = [
-      { code: '7790001', name: 'Sándwich Miga Triple JyQ', supplier: 'Elaboración Propia', category: 'Sándwiches', price: 3200, stock: 25, minStock: 6, alertedLow: false, image: '' },
-      { code: '7790002', name: 'Sándwich Miga Especial Pollo', supplier: 'Elaboración Propia', category: 'Sándwiches', price: 3500, stock: 18, minStock: 5, alertedLow: false, image: '' },
-      { code: '7790895000997', name: 'Coca-Cola Lata 310ml', supplier: 'Coca-Cola', category: 'Bebidas', price: 1600, stock: 48, minStock: 12, alertedLow: false, image: '' },
-      { code: '7790895001000', name: 'Sprite Lata 310ml', supplier: 'Coca-Cola', category: 'Bebidas', price: 1600, stock: 36, minStock: 10, alertedLow: false, image: '' },
-      { code: '70847022019', name: 'Monster Energy 473ml', supplier: 'Coca-Cola', category: 'Energizantes', price: 2900, stock: 24, minStock: 6, alertedLow: false, image: '' },
-      { code: '7790003', name: 'Bandeja Fiambre Surtido 250g', supplier: 'Elaboración Propia', category: 'Fiambres', price: 4200, stock: 12, minStock: 4, alertedLow: false, image: '' }
+      { code: '7790001', name: 'Sándwich Miga Triple JyQ', supplier: 'Elaboración Propia', category: 'Sándwiches', price: 3200, stock: 25, minStock: 6, alertedLow: false },
+      { code: '7790002', name: 'Sándwich Miga Especial Pollo', supplier: 'Elaboración Propia', category: 'Sándwiches', price: 3500, stock: 18, minStock: 5, alertedLow: false },
+      { code: '7790895000997', name: 'Coca-Cola Lata 310ml', supplier: 'Coca-Cola', category: 'Bebidas', price: 1600, stock: 48, minStock: 12, alertedLow: false },
+      { code: '7790895001000', name: 'Sprite Lata 310ml', supplier: 'Coca-Cola', category: 'Bebidas', price: 1600, stock: 36, minStock: 10, alertedLow: false },
+      { code: '70847022019', name: 'Monster Energy 473ml', supplier: 'Coca-Cola', category: 'Energizantes', price: 2900, stock: 24, minStock: 6, alertedLow: false },
+      { code: '7790003', name: 'Bandeja Fiambre Surtido 250g', supplier: 'Elaboración Propia', category: 'Fiambres', price: 4200, stock: 12, minStock: 4, alertedLow: false }
     ];
 
     const DEFAULT_FOLDERS = [
@@ -3219,13 +3221,14 @@
       stock: Number(p.stock || 0),
       minStock: p.minStock !== undefined ? Number(p.minStock) : 5,
       alertedLow: Boolean(p.alertedLow),
-      image: p.image || '',
       expiryDate: p.expiryDate || '',
       timedDiscount: p.timedDiscount || null
     }));
 
     let combos = loadData(KEYS.COMBOS, []);
     let cashOutflows = loadData(KEYS.CASHOUTS, []);
+    let stockMovements = loadData(KEYS.STOCK_MOVEMENTS, []);
+    let deletedProductCodes = loadData(KEYS.DELETED_PRODUCTS, []);
 
     function getEffectiveProductPrice(p) {
       if (!p) return 0;
@@ -3306,14 +3309,27 @@
     let supplierSearchQuery = '';
     let supplierDropdownActiveIndex = -1;
     let selectedCodes = new Set();
-    let draftProductImage = '';
     let mobileUnlocked = false;
     let mobOnlyLowStock = false;
+
+    // IDs únicos entre dispositivos: timestamp + sufijo aleatorio.
+    function generateUniqueNumericId() {
+      return Date.now() * 1000 + Math.floor(Math.random() * 1000);
+    }
+
+    // Movimientos de inventario idempotentes: cada operación se aplica una sola vez en la nube.
+    function recordStockMovement(code, delta, reason) {
+      const qty = Number(delta || 0);
+      if (!code || !Number.isFinite(qty) || qty === 0) return;
+      stockMovements.unshift({ id: generateUniqueNumericId(), code: String(code), delta: qty, reason: String(reason || 'ajuste'), createdAt: Date.now() });
+      stockMovements = stockMovements.slice(0, 10000);
+      saveData(KEYS.STOCK_MOVEMENTS, stockMovements);
+    }
 
     function recordAuditEvent(kind, detail, amount = 0) {
       const now = new Date();
       auditLogs.unshift({
-        id: Date.now(),
+        id: generateUniqueNumericId(),
         isoDate: now.toISOString(),
         dateStr: now.toLocaleDateString('es-AR'),
         timeStr: now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
@@ -3361,52 +3377,114 @@
       });
     }
 
+    // Escritura atómica optimista sobre Firebase RTDB (ETag / If-Match).
+    // Ante escrituras simultáneas, una operación reintenta leyendo el estado nuevo.
+    function mergeById(remoteItems, localItems, limit) {
+      const map = new Map();
+      [...(Array.isArray(remoteItems) ? remoteItems : []), ...(Array.isArray(localItems) ? localItems : [])].forEach(item => {
+        if (item && item.id !== undefined && item.id !== null) map.set(String(item.id), item);
+      });
+      return Array.from(map.values()).sort((a,b) => Number(b.id || 0) - Number(a.id || 0)).slice(0, limit);
+    }
+
     async function pushToCloud() {
       const url = getFirebaseEndpoint();
       if (!url) {
         updateSyncBadges('local', '💻 Modo Local');
         return;
       }
-      const nowTs = Date.now();
-
-      const payload = {
-        updatedAt: nowTs,
-        syncSchema: 2,
-        folders,
-        products,
+      const localPayload = {
+        syncSchema: 4,
+        folders, products,
+        stockMovements: stockMovements.slice(0, 10000),
+        deletedProductCodes,
         sales: sales.slice(0, 1500),
         cashOutflows: cashOutflows.slice(0, 1500),
         shiftCutoffId: Number(shiftCutoffId || 0),
         auditLogs: auditLogs.slice(0, 300),
-        customers,
-        rewards,
-        redemptions: redemptions.slice(0, 500),
+        customers, rewards, redemptions: redemptions.slice(0, 500),
         sharedConfig: {
-          pin: config.pin,
-          entryCode: config.entryCode || '1234',
-          mpAlias: config.mpAlias,
-          tgBotToken: config.tgBotToken,
-          tgChatId: config.tgChatId,
-          pesosPerPoint: config.pesosPerPoint,
-          waBusinessPhone: config.waBusinessPhone,
+          pin: config.pin, entryCode: config.entryCode || '1234', mpAlias: config.mpAlias,
+          tgBotToken: config.tgBotToken, tgChatId: config.tgChatId,
+          pesosPerPoint: config.pesosPerPoint, waBusinessPhone: config.waBusinessPhone,
           waMinDelivery: config.waMinDelivery,
           birthdayMinMonthlySpend: config.birthdayMinMonthlySpend
         }
       };
 
       try {
-        updateSyncBadges('online', '🔄 Subiendo...');
-        const res = await fetch(url, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        lastSyncedAt = nowTs;
-        saveData(KEYS.LAST_SYNC, lastSyncedAt);
-        updateSyncBadges('online', '☁️ Nube Conectada');
+        updateSyncBadges('online', '🔄 Sincronizando...');
+        for (let attempt = 0; attempt < 10; attempt++) {
+          const readRes = await fetch(url, { headers: { 'X-Firebase-ETag': 'true' }, cache: 'no-store' });
+          if (!readRes.ok) throw new Error('Lectura Firebase HTTP ' + readRes.status);
+          const etag = readRes.headers.get('ETag');
+          if (!etag) throw new Error('Firebase no devolvió ETag; se cancela la escritura para evitar sobrescribir cambios simultáneos');
+          const remote = await readRes.json() || {};
+          const merged = { ...remote, ...localPayload };
+
+          // Unir movimientos de stock por ID y aplicarlos una sola vez bajo ETag.
+          const remoteMovements = Array.isArray(remote.stockMovements) ? remote.stockMovements : [];
+          const mergedMovements = mergeById(remoteMovements, localPayload.stockMovements, 10000);
+          const appliedMovementIds = new Set((Array.isArray(remote.stockAppliedMovementIds) ? remote.stockAppliedMovementIds : []).map(String));
+          const productMap = new Map();
+          const tombstoneMap = new Map();
+          [...(Array.isArray(remote.deletedProductCodes) ? remote.deletedProductCodes : []), ...(Array.isArray(localPayload.deletedProductCodes) ? localPayload.deletedProductCodes : [])].forEach(item => {
+            const code = String(item && typeof item === 'object' ? item.code : item);
+            const deletedAt = Number(item && typeof item === 'object' ? item.deletedAt || 0 : 0);
+            tombstoneMap.set(code, Math.max(tombstoneMap.get(code) || 0, deletedAt));
+          });
+          const remoteProducts = Array.isArray(remote.products) ? remote.products : [];
+          const localProducts = Array.isArray(localPayload.products) ? localPayload.products : [];
+          const isDeleted = p => tombstoneMap.has(String(p.code)) && Number(p.updatedAt || 0) <= tombstoneMap.get(String(p.code));
+          remoteProducts.forEach(p => { if (p && !isDeleted(p)) productMap.set(String(p.code), { ...p }); });
+          localProducts.forEach(p => {
+            if (!p || isDeleted(p)) return;
+            const key = String(p.code);
+            const old = productMap.get(key);
+            // Si el producto aún no existe en nube, reconstruir stock base quitando movimientos locales pendientes.
+            if (old) {
+              const preferred = Number(p.updatedAt || 0) > Number(old.updatedAt || 0) ? p : old;
+              productMap.set(key, { ...old, ...preferred, stock: Number(old.stock || 0) });
+            } else {
+              const pendingLocalDelta = localPayload.stockMovements.reduce((sum, m) => String(m.code) === key && m && m.id != null && !appliedMovementIds.has(String(m.id)) ? sum + Number(m.delta || 0) : sum, 0);
+              productMap.set(key, { ...p, stock: Math.max(0, Number(p.stock || 0) - pendingLocalDelta) });
+            }
+          });
+          const newMovements = mergedMovements.filter(m => m && m.id != null && !appliedMovementIds.has(String(m.id)));
+          newMovements.forEach(m => {
+            const p = productMap.get(String(m.code));
+            if (p) p.stock = Math.max(0, Number(p.stock || 0) + Number(m.delta || 0));
+            appliedMovementIds.add(String(m.id));
+          });
+          merged.products = Array.from(productMap.values());
+          merged.stockMovements = mergedMovements;
+          merged.stockAppliedMovementIds = Array.from(appliedMovementIds).slice(-20000);
+          merged.deletedProductCodes = Array.from(tombstoneMap, ([code, deletedAt]) => ({ code, deletedAt }));
+          const remoteSales = Array.isArray(remote.sales) ? remote.sales : [];
+          const mergedSales = mergeById(remoteSales, localPayload.sales, 1500);
+          merged.sales = mergedSales;
+          merged.cashOutflows = mergeById(remote.cashOutflows, localPayload.cashOutflows, 1500);
+          merged.auditLogs = mergeById(remote.auditLogs, localPayload.auditLogs, 300);
+          merged.shiftCutoffId = Math.max(Number(remote.shiftCutoffId || 0), Number(localPayload.shiftCutoffId || 0));
+          merged.updatedAt = Date.now();
+          merged.syncSchema = 4;
+
+          const writeRes = await fetch(url, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', ...(etag ? { 'If-Match': etag } : {}) },
+            body: JSON.stringify(merged)
+          });
+          if (writeRes.status === 412) continue; // Otro dispositivo escribió primero: releer y fusionar.
+          if (!writeRes.ok) throw new Error('Escritura Firebase HTTP ' + writeRes.status);
+          lastSyncedAt = Number(merged.updatedAt);
+          saveData(KEYS.LAST_SYNC, lastSyncedAt);
+          updateSyncBadges('online', '☁️ Nube Conectada');
+          return;
+        }
+        throw new Error('Demasiados cambios simultáneos; reintentar sincronización');
       } catch (e) {
-        updateSyncBadges('offline', '⚠️ Sin red (Local OK)');
+        console.error('Error de sincronización PASO:', e);
+        updateSyncBadges('offline', '⚠️ Error al sincronizar');
       }
     }
 
@@ -3440,7 +3518,15 @@
           saveData(KEYS.LAST_SYNC, lastSyncedAt);
 
           if (Array.isArray(data.products)) {
-            products = data.products.map(p => ({
+            const tombstones = new Map();
+            [...(deletedProductCodes || []), ...(data.deletedProductCodes || [])].forEach(item => {
+              const code = String(item && typeof item === 'object' ? item.code : item);
+              const deletedAt = Number(item && typeof item === 'object' ? item.deletedAt || 0 : 0);
+              tombstones.set(code, Math.max(tombstones.get(code) || 0, deletedAt));
+            });
+            deletedProductCodes = Array.from(tombstones, ([code, deletedAt]) => ({ code, deletedAt }));
+            saveData(KEYS.DELETED_PRODUCTS, deletedProductCodes);
+            products = data.products.filter(p => !tombstones.has(String(p.code)) || Number(p.updatedAt || 0) > tombstones.get(String(p.code))).map(p => ({
               code: p.code,
               name: p.name,
               supplier: p.supplier || 'Sin Proveedor',
@@ -3449,9 +3535,23 @@
               stock: Number(p.stock || 0),
               minStock: p.minStock !== undefined ? Number(p.minStock) : 5,
               alertedLow: Boolean(p.alertedLow),
-              image: p.image || ''
+              expiryDate: p.expiryDate || '',
+              timedDiscount: p.timedDiscount || null,
+              updatedAt: Number(p.updatedAt || 0)
             }));
+            const appliedIds = new Set((Array.isArray(data.stockAppliedMovementIds) ? data.stockAppliedMovementIds : []).map(String));
+            stockMovements.forEach(m => {
+              if (!m || m.id == null || appliedIds.has(String(m.id))) return;
+              const product = products.find(p => String(p.code) === String(m.code));
+              if (product) product.stock = Math.max(0, Number(product.stock || 0) + Number(m.delta || 0));
+            });
             saveData(KEYS.PRODUCTS, products);
+          }
+          if (Array.isArray(data.stockMovements)) {
+            const movementMap = new Map();
+            [...data.stockMovements, ...stockMovements].forEach(m => { if (m && m.id != null) movementMap.set(String(m.id), m); });
+            stockMovements = Array.from(movementMap.values()).sort((a,b) => Number(b.id || 0) - Number(a.id || 0)).slice(0, 10000);
+            saveData(KEYS.STOCK_MOVEMENTS, stockMovements);
           }
           if (Array.isArray(data.folders)) {
             folders = data.folders;
@@ -4027,7 +4127,7 @@
       cust.points -= pointsCost;
       const now = new Date();
       redemptions.unshift({
-        id: Date.now(),
+        id: generateUniqueNumericId(),
         dateStr: now.toLocaleDateString('es-AR'),
         timeStr: now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
         dni: cust.dni,
@@ -4326,6 +4426,10 @@
         showToast('Completá nombre y precio válido', true);
         return;
       }
+      if (products.some(p => String(p.code).toLowerCase() === code.toLowerCase())) {
+        showToast('Ese código ya existe en el catálogo. Buscalo o editá el producto existente.', true);
+        return;
+      }
 
       products.push({
         code,
@@ -4336,8 +4440,10 @@
         stock,
         minStock,
         alertedLow: minStock > 0 && stock <= minStock,
-        image: ''
+        updatedAt: Date.now()
       });
+      deletedProductCodes = deletedProductCodes.filter(x => String(x && typeof x === 'object' ? x.code : x) !== String(code));
+      saveData(KEYS.DELETED_PRODUCTS, deletedProductCodes);
       syncFoldersFromProducts();
       saveData(KEYS.PRODUCTS, products);
       pushToCloud();
@@ -4921,7 +5027,7 @@
       }
 
       const saleRecord = {
-        id: Date.now(),
+        id: generateUniqueNumericId(),
         isoDate: now.toISOString(),
         dateStr: now.toLocaleDateString('es-AR'),
         timeStr: now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
@@ -4939,6 +5045,7 @@
         const prod = products.find(p => p.code === item.code);
         if (prod) {
           prod.stock = Math.max(0, Number(prod.stock) - item.qty);
+          recordStockMovement(prod.code, -Number(item.qty || 0), 'venta');
         }
       });
 
@@ -5123,6 +5230,7 @@
         const prod = products.find(p => p.code === row.matchedCode);
         if (!prod) return;
         prod.stock = Number(prod.stock || 0) + Number(row.qty);
+        recordStockMovement(prod.code, Number(row.qty), 'ingreso mercadería');
         if (prod.stock > Number(prod.minStock || 0)) {
           prod.alertedLow = false;
         }
@@ -5522,7 +5630,7 @@
       }
       const now = new Date();
       cashOutflows.unshift({
-        id: Date.now(),
+        id: generateUniqueNumericId(),
         isoDate: now.toISOString(),
         dateStr: now.toLocaleDateString('es-AR'),
         timeStr: now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
@@ -6341,97 +6449,23 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
     }
 
     /* =========================================================
-       PRODUCT IMAGE & EXPORT FOR WHATSAPP CATALOG
+       EXPORT CATALOG FOR WHATSAPP (CSV, WITHOUT PRODUCT PHOTOS)
        ========================================================= */
-    function handleProductImageFile(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        const img = new Image();
-        img.onload = function() {
-          // Compress photo nicely so localStorage & cloud stay fast
-          const canvas = document.createElement('canvas');
-          const maxSide = 480;
-          let w = img.width, h = img.height;
-          if (w > h && w > maxSide) {
-            h = Math.round((h * maxSide) / w);
-            w = maxSide;
-          } else if (h >= w && h > maxSide) {
-            w = Math.round((w * maxSide) / h);
-            h = maxSide;
-          }
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
-          draftProductImage = canvas.toDataURL('image/jpeg', 0.78);
-          document.getElementById('prodImagePreviewTag').textContent = '✓ Foto cargada';
-          document.getElementById('btnClearProdImage').style.display = 'inline-flex';
-          showToast('Foto lista para guardar con el producto');
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
-    }
-
-    function clearProductImageDraft() {
-      draftProductImage = '';
-      const inp = document.getElementById('prodImageInput');
-      if (inp) inp.value = '';
-      document.getElementById('prodImagePreviewTag').textContent = 'Sin foto';
-      document.getElementById('btnClearProdImage').style.display = 'none';
-    }
-
     function exportCatalogForWhatsapp() {
       const list = selectedCodes.size > 0
         ? products.filter(p => selectedCodes.has(p.code))
         : getFilteredProducts();
-
-      if (list.length === 0) {
-        showToast('No hay productos para exportar', true);
-        return;
-      }
-
-      // 1. Export CSV catalog sheet for quick copy/paste into WhatsApp Business
-      const rows = [['Codigo', 'Nombre', 'Proveedor', 'Subcategoria', 'Precio_ARS', 'Stock', 'Tiene_Foto']];
-      let photoCount = 0;
-
-      list.forEach(p => {
-        const safeName = p.name.replace(/[^a-zA-Z0-9 áéíóúÁÉÍÓÚñÑ_-]/g, '').trim().replace(/\s+/g, '_');
-        rows.push([
-          p.code,
-          `"${p.name.replace(/"/g, '""')}"`,
-          `"${(p.supplier || '').replace(/"/g, '""')}"`,
-          `"${(p.category || '').replace(/"/g, '""')}"`,
-          p.price,
-          p.stock,
-          p.image ? 'SI' : 'NO'
-        ]);
-
-        // 2. Download each attached product image named clearly for WhatsApp upload
-        if (p.image) {
-          photoCount++;
-          const aImg = document.createElement('a');
-          aImg.href = p.image;
-          aImg.download = `${safeName || p.code}_${p.code}.jpg`;
-          document.body.appendChild(aImg);
-          aImg.click();
-          document.body.removeChild(aImg);
-        }
-      });
-
+      if (list.length === 0) { showToast('No hay productos para exportar', true); return; }
+      const rows = [['Codigo', 'Nombre', 'Proveedor', 'Subcategoria', 'Precio_ARS', 'Stock']];
+      list.forEach(p => rows.push([p.code, `"${String(p.name || '').replace(/"/g, '""')}"`, `"${String(p.supplier || '').replace(/"/g, '""')}"`, `"${String(p.category || '').replace(/"/g, '""')}"`, p.price, p.stock]));
       const csv = rows.map(r => r.join(',')).join('\n');
       const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
-      const aCsv = document.createElement('a');
-      aCsv.href = url;
+      const aCsv = document.createElement('a'); aCsv.href = url;
       aCsv.download = `Catalogo_WhatsApp_Paso_${new Date().toISOString().slice(0,10)}.csv`;
-      document.body.appendChild(aCsv);
-      aCsv.click();
-      document.body.removeChild(aCsv);
-
-      showToast(`✓ Exportados ${list.length} productos y ${photoCount} ${photoCount === 1 ? 'foto' : 'fotos'} para WhatsApp`);
+      document.body.appendChild(aCsv); aCsv.click(); document.body.removeChild(aCsv);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`✓ Exportados ${list.length} productos en CSV`);
     }
 
     /* =========================================================
@@ -7727,19 +7761,20 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       const idx = products.findIndex(p => p.code.toLowerCase() === code.toLowerCase());
       snapshotCatalogState(idx >= 0 ? `editar producto "${name}"` : `cargar producto "${name}"`);
       const alertedLow = stock > minStock ? false : (idx >= 0 ? products[idx].alertedLow : false);
-      const imgToSave = draftProductImage || (idx >= 0 ? (products[idx].image || '') : '');
-
       const keepTimed = idx >= 0 ? products[idx].timedDiscount : null;
       if (idx >= 0) {
-        products[idx] = { code, name, supplier, category, price, stock, minStock, alertedLow, image: imgToSave, expiryDate, timedDiscount: keepTimed };
+        const stockDelta = stock - Number(products[idx].stock || 0);
+        if (stockDelta !== 0) recordStockMovement(code, stockDelta, 'edición de stock');
+        products[idx] = { code, name, supplier, category, price, stock, minStock, alertedLow, expiryDate, timedDiscount: keepTimed, updatedAt: Date.now() };
       } else {
-        products.push({ code, name, supplier, category, price, stock, minStock, alertedLow, image: imgToSave, expiryDate, timedDiscount: null });
+        products.push({ code, name, supplier, category, price, stock, minStock, alertedLow, expiryDate, timedDiscount: null, updatedAt: Date.now() });
       }
+      deletedProductCodes = deletedProductCodes.filter(x => String(x && typeof x === 'object' ? x.code : x) !== String(code));
+      saveData(KEYS.DELETED_PRODUCTS, deletedProductCodes);
 
       syncFoldersFromProducts();
       saveData(KEYS.PRODUCTS, products);
       pushToCloud();
-      clearProductImageDraft();
       renderFoldersAndProducts();
       renderQuickButtons();
       document.getElementById('prodCode').value = '';
@@ -7770,13 +7805,6 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       document.getElementById('prodStock').value = p.stock;
       document.getElementById('prodMinStock').value = p.minStock !== undefined ? p.minStock : 5;
       if (document.getElementById('prodExpiryDate')) document.getElementById('prodExpiryDate').value = p.expiryDate || '';
-      draftProductImage = p.image || '';
-      if (draftProductImage) {
-        document.getElementById('prodImagePreviewTag').textContent = '✓ Foto guardada';
-        document.getElementById('btnClearProdImage').style.display = 'inline-flex';
-      } else {
-        clearProductImageDraft();
-      }
     }
 
     function adjustStock(code, delta) {
@@ -7784,6 +7812,7 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       if (!p) return;
       snapshotCatalogState(`ajuste stock ${delta > 0 ? '+' + delta : delta} en "${p.name}"`);
       p.stock = Math.max(0, Number(p.stock) + delta);
+      recordStockMovement(p.code, Number(delta), 'ajuste manual');
       if (p.stock > Number(p.minStock || 0)) {
         p.alertedLow = false;
       }
@@ -7797,6 +7826,8 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
       const target = products.find(p => p.code === code);
       snapshotCatalogState(`eliminar producto "${target ? target.name : code}"`);
       products = products.filter(p => p.code !== code);
+      deletedProductCodes = [...deletedProductCodes.filter(x => String(x && typeof x === 'object' ? x.code : x) !== String(code)), { code: String(code), deletedAt: Date.now() }];
+      saveData(KEYS.DELETED_PRODUCTS, deletedProductCodes);
       selectedCodes.delete(code);
       saveData(KEYS.PRODUCTS, products);
       pushToCloud();
@@ -8326,6 +8357,8 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
         archivedCutoffDays: days,
         folders,
         products,
+        stockMovements,
+        deletedProductCodes,
         sales,
         auditLogs,
         customers,
@@ -8595,6 +8628,8 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
         exportedAt: new Date().toISOString(),
         folders,
         products,
+        stockMovements,
+        deletedProductCodes,
         sales,
         auditLogs,
         customers,
@@ -8627,13 +8662,14 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
           if (!confirm('¿Confirmás restaurar esta copia de seguridad? Se reemplazarán los datos actuales por los del respaldo.')) {
             return;
           }
-          products = data.products.map(p => ({
-            ...p,
+          products = data.products.map(p => { const { image, ...cleanProduct } = p; return ({
+            ...cleanProduct,
             minStock: p.minStock !== undefined ? Number(p.minStock) : 5,
-            alertedLow: Boolean(p.alertedLow),
-            image: p.image || ''
-          }));
+            alertedLow: Boolean(p.alertedLow)
+          }); });
           folders = Array.isArray(data.folders) ? data.folders : DEFAULT_FOLDERS;
+          stockMovements = Array.isArray(data.stockMovements) ? data.stockMovements : [];
+          deletedProductCodes = Array.isArray(data.deletedProductCodes) ? data.deletedProductCodes : [];
           sales = Array.isArray(data.sales) ? data.sales : [];
           auditLogs = Array.isArray(data.auditLogs) ? data.auditLogs : [];
           customers = Array.isArray(data.customers) ? data.customers : [];
@@ -8645,6 +8681,8 @@ El código actual para entrar al sistema (PC y Móvil) es: ${codeToSend}`);
           syncFoldersFromProducts();
           saveData(KEYS.FOLDERS, folders);
           saveData(KEYS.PRODUCTS, products);
+          saveData(KEYS.STOCK_MOVEMENTS, stockMovements);
+          saveData(KEYS.DELETED_PRODUCTS, deletedProductCodes);
           saveData(KEYS.SALES, sales);
           saveData(KEYS.AUDIT, auditLogs);
           saveData(KEYS.CUSTOMERS, customers);

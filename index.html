@@ -1434,6 +1434,53 @@
       .topbar-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .pos-grid { padding-left: 10px; padding-right: 10px; }
     }
+
+    /* FIX MOBILE: make the products table an independently scrollable area.
+       The admin modal is a flex column; its tab content must be allowed to shrink. */
+    @media (max-width: 960px) {
+      #adminModal .modal-box.modal-xl,
+      #adminModal .tab-content,
+      #adminModal #tabProducts,
+      #adminModal #tabProducts .products-layout,
+      #adminModal #tabProducts .products-layout > div {
+        min-width: 0 !important;
+        width: 100%;
+        max-width: 100%;
+      }
+      #adminModal .tab-content {
+        flex: 1 1 0% !important;
+        min-height: 0;
+      }
+      #adminModal #adminProductsTableWrap {
+        display: block !important;
+        position: relative;
+        box-sizing: border-box;
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        overflow-x: scroll !important;
+        overflow-y: hidden !important;
+        -webkit-overflow-scrolling: touch !important;
+        overscroll-behavior-x: contain;
+        touch-action: pan-x pan-y;
+        scrollbar-width: auto;
+      }
+      #adminModal #adminProductsTableWrap > table.admin-products-table {
+        display: table !important;
+        width: 1000px !important;
+        min-width: 1000px !important;
+        max-width: none !important;
+        table-layout: auto !important;
+      }
+      #adminModal #adminProductsTableWrap th,
+      #adminModal #adminProductsTableWrap td {
+        white-space: nowrap;
+      }
+      #adminModal #adminProductsTableWrap td:nth-child(3),
+      #adminModal #adminProductsTableWrap td:nth-child(4) {
+        white-space: normal;
+      }
+    }
   </style>
 </head>
 <body>

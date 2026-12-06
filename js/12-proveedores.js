@@ -684,7 +684,7 @@
         if (purchaseCost !== null && purchaseCost !== oldCost) costHistory.push({ cost: purchaseCost, date: new Date().toISOString(), source: 'edición de producto', previousCost: Number(previous.purchaseCost || 0) });
         const stockDelta = stock - Number(products[idx].stock || 0);
         if (stockDelta !== 0) recordStockMovement(code, stockDelta, 'edición de stock');
-        products[idx] = { ...previous, code, name, supplier, category, price, purchaseCost: nextCost, previousMarginTarget, costHistory, stock, minStock, alertedLow, expiryDate, timedDiscount: keepTimed, updatedAt: Date.now() };
+        products[idx] = { ...previous, review: false, code, name, supplier, category, price, purchaseCost: nextCost, previousMarginTarget, costHistory, stock, minStock, alertedLow, expiryDate, timedDiscount: keepTimed, updatedAt: Date.now() };
       } else {
         const costHistory = purchaseCost === null ? [] : [{ cost: purchaseCost, date: new Date().toISOString(), source: 'carga inicial', previousCost: 0 }];
         products.push({ code, name, supplier, category, price, purchaseCost: purchaseCost === null ? 0 : purchaseCost, previousMarginTarget: purchaseCost !== null && price > 0 ? ((price - purchaseCost) / price) * 100 : null, costHistory, stock, minStock, alertedLow, expiryDate, timedDiscount: null, updatedAt: Date.now() });

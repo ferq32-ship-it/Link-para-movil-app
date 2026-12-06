@@ -29,6 +29,10 @@
     }
 
     function updateSyncBadges(status, text) {
+      // Con la nube conectada se muestra la hora de la última revisión: si cambia, está sincronizando.
+      if (status === 'online' && text.indexOf('Nube Conectada') >= 0) {
+        text += ' · ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+      }
       const pills = [document.getElementById('syncStatusPill'), document.getElementById('mobSyncBadge')];
       pills.forEach(el => {
         if (!el) return;
@@ -99,11 +103,16 @@
       if (body !== undefined) headers['Content-Type'] = 'application/json';
       if (opts.etag) headers['X-Firebase-ETag'] = 'true';
       if (opts.ifMatch) headers['If-Match'] = opts.ifMatch;
-      const res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, cache: 'no-store' });
-      if (res.status === 401 || res.status === 403) fbInvalidateToken();
-      let json = null;
-      try { json = await res.json(); } catch (e) {}
-      return { ok: res.ok, status: res.status, json, etag: res.headers.get('ETag') };
+      // Tiempo máximo de 15 s para el pedido y la lectura de la respuesta.
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 15000);
+      try {
+        const res = await fetch(url, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, cache: 'no-store', signal: ctrl.signal });
+        if (res.status === 401 || res.status === 403) fbInvalidateToken();
+        let json = null;
+        try { json = await res.json(); } catch (e) {}
+        return { ok: res.ok, status: res.status, json, etag: res.headers.get('ETag') };
+      } finally { clearTimeout(timer); }
     }
 
     /* ---------- Qué colecciones se sincronizan y cómo ---------- */
@@ -113,6 +122,8 @@
       folders:     { list: () => folders,                 keyOf: f => fbKey(f.name), rec: cloudClone },
       rewards:     { list: () => rewards,                 keyOf: r => fbKey(r.id),   rec: cloudClone },
       redemptions: { list: () => redemptions,             keyOf: r => fbKey(r.id),   rec: cloudClone },
+      orders:      { list: () => purchaseOrders,          keyOf: o => fbKey(o.id),   rec: cloudClone },
+      batches:     { list: () => productBatches,          keyOf: b => fbKey(b.id),   rec: cloudClone },
       shared:      { list: () => [buildSharedConfig()],   keyOf: () => 'cfg',        rec: cloudClone }
     };
     const MUTABLE_NAMES = Object.keys(SYNC_DEFS);
@@ -128,7 +139,7 @@
 
     function hasMeaningfulLocalData() {
       const defCodes = new Set((typeof DEFAULT_PRODUCTS !== 'undefined' ? DEFAULT_PRODUCTS : []).map(d => String(d.code)));
-      return sales.length > 0 || customers.length > 0 || products.some(p => !defCodes.has(String(p.code)));
+      return sales.length > 0 || customers.length > 0 || purchaseOrders.length > 0 || productBatches.length > 0 || products.some(p => !defCodes.has(String(p.code)));
     }
 
     /* ---------- Stock: cada código se actualiza de forma atómica ---------- */
@@ -264,13 +275,13 @@
       throw httpError(r);
     }
 
-    let pushInFlight = false, pushQueued = false;
+    let pushInFlight = false, pushQueued = false, pushStartedAt = 0;
     // Sube los cambios. Si no hay internet queda "pendiente" y se reintenta sola.
     async function pushToCloud() {
       if (!(config.firebaseUrl || '').trim()) { updateSyncBadges('local', '💻 Modo Local'); return; }
       markPendingPush(true);
-      if (pushInFlight) { pushQueued = true; return; }
-      pushInFlight = true;
+      if (pushInFlight && Date.now() - pushStartedAt < 60000) { pushQueued = true; return; }
+      pushInFlight = true; pushStartedAt = Date.now();
       let ok = false;
       try {
         do {
@@ -476,8 +487,8 @@
     function resetSyncBookkeeping(stamp) {
       ['sales', 'cashOutflows', 'auditLogs', 'stockMovements'].forEach(n => { syncState.cursors[n] = 0; sentSets[n].clear(); });
       sentSets.applied.clear();
-      syncState.cursors.customers = 0; syncState.cursors.redemptions = 0;
-      syncState.snap.customers = {}; syncState.snap.redemptions = {};
+      syncState.cursors.customers = 0; syncState.cursors.redemptions = 0; syncState.cursors.orders = 0; syncState.cursors.batches = 0;
+      syncState.snap.customers = {}; syncState.snap.redemptions = {}; syncState.snap.orders = {}; syncState.snap.batches = {};
       syncState.cutoffSeen = 0;
       if (stamp) syncState.resetSeen = stamp;
       persistSyncState();
@@ -486,6 +497,7 @@
     // Reinicio de datos de prueba hecho desde otro equipo: se limpia lo transaccional de este.
     function wipeLocalTransactional() {
       sales = []; cashOutflows = []; auditLogs = []; stockMovements = []; customers = []; redemptions = [];
+      purchaseOrders.length = 0; productBatches.length = 0; saveData(ORDERS_KEY, purchaseOrders); saveData(BATCHES_KEY, productBatches);
       [KEYS.SALES, KEYS.CASHOUTS, KEYS.AUDIT, KEYS.STOCK_MOVEMENTS, KEYS.CUSTOMERS, KEYS.REDEMPTIONS].forEach(k => localStorage.setItem(k, '[]'));
       shiftCutoffId = 0; localStorage.setItem(SHIFT_CUTOFF_KEY, '0');
       resetSyncBookkeeping('');
@@ -517,9 +529,10 @@
       }
     }
 
-    let pullInFlight = false;
+    let pullInFlight = false, pullStartedAt = 0;
     async function pullFromCloud(forceShowToast = false) {
-      if (maintenanceResetInProgress || pullInFlight) return;
+      if (maintenanceResetInProgress) return;
+      if (pullInFlight && Date.now() - pullStartedAt < 45000) return;
       const base = (config.firebaseUrl || '').trim();
       if (base && !/^https?:\/\//i.test(base)) {
         updateSyncBadges('offline', '⚠️ URL sin https://');
@@ -527,7 +540,7 @@
         return;
       }
       if (!base) { updateSyncBadges('local', '💻 Modo Local'); return; }
-      pullInFlight = true;
+      pullInFlight = true; pullStartedAt = Date.now();
       try {
         if (fbAuthConfigured()) await fbEnsureToken();
         const mr = await fbJson('GET', '/meta');
@@ -584,15 +597,15 @@
         syncState.cursors.__loaded = 1;
         syncState.metaSeen = Number(meta.updatedAt || 0);
         // guardar en este equipo lo que llegó
-        const KEYMAP = { products: KEYS.PRODUCTS, customers: KEYS.CUSTOMERS, folders: KEYS.FOLDERS, rewards: KEYS.REWARDS, redemptions: KEYS.REDEMPTIONS, sales: KEYS.SALES, cashOutflows: KEYS.CASHOUTS, auditLogs: KEYS.AUDIT, stockMovements: KEYS.STOCK_MOVEMENTS };
-        const VARS = { products: () => products, customers: () => customers, folders: () => folders, rewards: () => rewards, redemptions: () => redemptions, sales: () => sales, cashOutflows: () => cashOutflows, auditLogs: () => auditLogs, stockMovements: () => stockMovements };
+        const KEYMAP = { orders: ORDERS_KEY, batches: BATCHES_KEY, products: KEYS.PRODUCTS, customers: KEYS.CUSTOMERS, folders: KEYS.FOLDERS, rewards: KEYS.REWARDS, redemptions: KEYS.REDEMPTIONS, sales: KEYS.SALES, cashOutflows: KEYS.CASHOUTS, auditLogs: KEYS.AUDIT, stockMovements: KEYS.STOCK_MOVEMENTS };
+        const VARS = { orders: () => purchaseOrders, batches: () => productBatches, products: () => products, customers: () => customers, folders: () => folders, rewards: () => rewards, redemptions: () => redemptions, sales: () => sales, cashOutflows: () => cashOutflows, auditLogs: () => auditLogs, stockMovements: () => stockMovements };
         Object.keys(ctx.changed).forEach(n => { if (KEYMAP[n]) saveData(KEYMAP[n], VARS[n]()); });
         if (ctx.touched.size || needFullStock) saveData(KEYS.PRODUCTS, products);
         persistSyncState();
         syncFoldersFromProducts();
         refreshAllActiveViews();
         renderShiftCashOutList();
-        if (forceShowToast) showToast('✓ Datos sincronizados con la nube');
+        if (forceShowToast) showToast('✓ Sincronizado a las ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) + (ctx.changed.sales || ctx.changed.products || ctx.changed.customers ? ' · llegaron datos nuevos' : ' · sin novedades'));
       } catch (e) {
         updateSyncBadges('offline', '⚠️ Sin conexión (Local OK)');
         if (forceShowToast) showToast(/Acceso rechazado/.test(String(e && e.message)) ? 'Firebase rechazó el acceso: revisá el email, la contraseña y las reglas de la base.' : 'No se pudo conectar a la nube (revisá internet o la URL)', true);
@@ -605,21 +618,30 @@
         showToast('⚠️ No hay URL de Firebase configurada (estás en Modo Local)', true);
         return;
       }
+      pullInFlight = false; // el usuario lo pidió: si había algo colgado, se descarta
+      showToast('🔄 Sincronizando…');
       pullFromCloud(true);
     }
 
+    // Redibuja las pantallas abiertas. Cada sección va por separado: si una falla, las demás se actualizan igual.
     function refreshAllActiveViews() {
-      renderQuickButtons();
-      renderSelectedCustomerUI();
-      renderLowStockIndicators();
-      if (document.getElementById('adminModal').classList.contains('open')) {
-        renderFoldersAndProducts();
-        renderSales('today');
-        renderBusinessSummary();
-        renderAdminCustomers();
+      const safe = (name, fn) => { try { fn(); } catch (e) { console.error('Error al actualizar ' + name + ':', e); } };
+      safe('botones rápidos', renderQuickButtons);
+      safe('cliente seleccionado', renderSelectedCustomerUI);
+      safe('stock bajo', renderLowStockIndicators);
+      safe('pedidos y etiquetas', () => { ['mobOrdersTracking', 'adminOrdersTracking'].forEach(renderOrdersTracking); updateCashierBadges(); renderReceiveOrdersIfOpen(); });
+      const adminOpen = document.getElementById('adminModal')?.classList.contains('open');
+      if (adminOpen) {
+        const visible = id => { const el = document.getElementById(id); return el && el.style.display !== 'none' && el.offsetParent !== null; };
+        safe('productos', renderFoldersAndProducts);
+        safe('ventas', () => renderSales(activeSalesFilter || 'shift'));
+        safe('resumen del negocio', () => renderBusinessSummary());
+        safe('clientes', renderAdminCustomers);
+        if (visible('tabRestock')) safe('reposición', renderRestockSuggestions);
       }
       if (mobileUnlocked) {
-        renderMobileDashboard();
+        safe('vista del dueño', renderMobileDashboard);
+        safe('pedidos del celular', () => { if (typeof renderMobileOrders === 'function') renderMobileOrders(); });
       }
     }
 
@@ -628,3 +650,8 @@
         pullFromCloud(false);
       }
     }, 5000);
+    // Los navegadores del celular frenan los temporizadores en segundo plano: se actualiza apenas se vuelve a la app o vuelve internet.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && getFirebaseEndpoint()) pullFromCloud(false);
+    });
+    window.addEventListener('online', () => { if (getFirebaseEndpoint()) pullFromCloud(false); });

@@ -336,8 +336,9 @@
         const perMonth = Math.round(avgDaily * 30);
         // Lo que se vende hasta la próxima visita del proveedor + 25% de margen, menos lo que ya hay.
         const target = Math.ceil(avgDaily * visitDays * 1.25);
-        let suggested = Math.max(0, target - stock);
-        let basis = `Se venden ~${perMonth} por mes · visita cada ${visitDays} días`;
+        const inTransit = pendingOrderQty(String(p.code));
+        let suggested = Math.max(0, target - stock - inTransit);
+        let basis = `Se venden ~${perMonth} por mes · visita cada ${visitDays} días${inTransit ? ' · ' + inTransit + ' en camino' : ''}`;
         if (qty28 === 0) {
           basis = `Sin ventas en ${historyDays} días`;
           suggested = 0;
@@ -432,6 +433,7 @@
       const message = `Te paso lo que necesito para el próximo pedido:\n\n${lines}\n\nMuchas gracias.`;
       const url = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
       window.open(url, '_blank');
+      registerOrderSent(supplierName, supplierRows.map(r => ({ code: r.code, name: r.name, qty: r.suggested })));
     }
 
 
@@ -984,7 +986,7 @@
           // 2) Se borran ventas, retiros, auditoría, movimientos, clientes y canjes de la nube en una sola operación.
           window.__resetStamp = new Date().toISOString();
           const rr = await fbJson('PATCH', '', {
-            sales: null, cashOutflows: null, auditLogs: null, stockMovements: null, customers: null, redemptions: null,
+            sales: null, cashOutflows: null, auditLogs: null, stockMovements: null, customers: null, redemptions: null, orders: null, batches: null,
             'meta/resetAt': window.__resetStamp, 'meta/shiftCutoffId': 0, 'meta/updatedAt': { '.sv': 'timestamp' }
           });
           if (!rr.ok) throw new Error('No se pudo guardar el reinicio en Firebase (HTTP ' + rr.status + ').');
@@ -1001,6 +1003,8 @@
         customers = [];
         redemptions = [];
         shiftCutoffId = 0;
+        purchaseOrders.length = 0; productBatches.length = 0;
+        saveData(ORDERS_KEY, purchaseOrders); saveData(BATCHES_KEY, productBatches);
         [KEYS.SALES, KEYS.CASHOUTS, KEYS.STOCK_MOVEMENTS, KEYS.DELETED_PRODUCTS,
           KEYS.AUDIT, KEYS.CUSTOMERS, KEYS.REDEMPTIONS].forEach(k => localStorage.setItem(k, '[]'));
         localStorage.setItem(SHIFT_CUTOFF_KEY, '0');

@@ -160,13 +160,13 @@
         try {
           const local = dailyStats[day];
           if (!local) { delete dirty[day]; saveData(DAILY_DIRTY_KEY, dirty); continue; }
-          const r = await fetch(fbRawUrl(DAILY_CLOUD_PATH + '/' + day), { cache: 'no-store' });
+          const r = await fetchT(fbRawUrl(DAILY_CLOUD_PATH + '/' + day), { cache: 'no-store' });
           if (!r.ok) throw new Error('HTTP ' + r.status);
           const remote = await r.json();
           if (remote && Number(remote.n || 0) > Number(local.n || 0)) {
             dailyStats[day] = remote; saveDailyDay(day);
           } else {
-            const w = await fetch(fbRawUrl(DAILY_CLOUD_PATH + '/' + day), {
+            const w = await fetchT(fbRawUrl(DAILY_CLOUD_PATH + '/' + day), {
               method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(local)
             });
             if (!w.ok) throw new Error('HTTP ' + w.status);
@@ -177,7 +177,7 @@
       }
       if (Object.keys(namesDirty).length) {
         try {
-          const w = await fetch(fbRawUrl(DAILY_CLOUD_PATH + '/_names'), {
+          const w = await fetchT(fbRawUrl(DAILY_CLOUD_PATH + '/_names'), {
             method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(namesDirty)
           });
           if (!w.ok) throw new Error('HTTP ' + w.status);
@@ -207,7 +207,7 @@
           const cutoff = localDateStamp(new Date(Date.now() - 2 * 86400000));
           url = fbRawUrl(DAILY_CLOUD_PATH, 'orderBy=' + encodeURIComponent('"$key"') + '&startAt=' + encodeURIComponent('"' + cutoff + '"'));
         }
-        const r = await fetch(url, { cache: 'no-store' });
+        const r = await fetchT(url, { cache: 'no-store' });
         if (!r.ok) return;
         const data = await r.json();
         if (needFull) { try { localStorage.setItem(DAILY_FULL_AT_KEY, String(Date.now())); } catch (e) {} }
@@ -225,7 +225,7 @@
         if (changed) {
           saveData(DAILY_NAMES_KEY, dailyNames);
           try { if (document.getElementById('adminModal')?.classList.contains('open')) renderBusinessSummary(activeBusinessSummaryDays); } catch (e) {}
-          try { if (mobileUnlocked) { renderMobileOrders(); } } catch (e) {}
+          try { if (mobileUnlocked) refreshMobileActiveTab(); } catch (e) {}
         }
       } catch (e) { /* sin red: se reintenta en la próxima sincronización */ }
     }
@@ -245,7 +245,7 @@
       try {
         if ((config.firebaseUrl || '').trim()) {
           if (fbAuthConfigured()) await fbEnsureToken();
-          await fetch(fbRawUrl(DAILY_CLOUD_PATH), { method: 'DELETE' });
+          await fetchT(fbRawUrl(DAILY_CLOUD_PATH), { method: 'DELETE' });
         }
       } catch (e) {}
     }
@@ -412,6 +412,7 @@
           saveData(KEYS.CUSTOMERS, customers);
         }
       }
+      consumeBatchesFromItems(orig.items, -1);
       saveData(KEYS.PRODUCTS, products);
       saveData(KEYS.SALES, sales);
       recordAuditEvent('VENTA_ANULADA', `${reason} (venta de ${formatMoney(orig.total)})`, Number(orig.total || 0));
@@ -434,18 +435,39 @@
     function renderMobileReview() {
       const host = document.getElementById('mobReviewBox');
       if (!host) return;
+      let html = '';
+      const toApprove = typeof ordersToApprove === 'function' ? ordersToApprove() : [];
+      if (toApprove.length) {
+        html += `<div class="mob-card" style="border-color:#166534;"><strong style="color:#34d399;">📦 ${toApprove.length} recepción${toApprove.length > 1 ? 'es' : ''} esperando tu OK</strong>
+          <div style="font-size:0.78rem; color:#a1a1aa; margin:4px 0 8px;">${toApprove.map(o => escapeHtml(o.supplier)).join(', ')}</div>
+          <button class="btn btn-green" style="width:100%;" onclick="document.querySelectorAll('.mob-nav-btn')[3].click()">Ver y aceptar</button></div>`;
+      }
+      const rev = typeof productsToReview === 'function' ? productsToReview() : [];
+      if (rev.length) {
+        html += `<div class="mob-card"><strong style="color:#fbbf24;">🆕 Cargados desde la caja (${rev.length})</strong>` + rev.slice(0, 8).map(p => `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-top:1px solid #27272a;">
+            <div style="min-width:0;"><div style="font-weight:600; font-size:0.88rem;">${escapeHtml(p.name)}</div><div style="font-size:0.72rem; color:#a1a1aa;">${escapeHtml(String(p.code))} · ${formatMoney(p.price)} · stock ${Number(p.stock || 0)}</div></div>
+            <button class="btn btn-green" style="padding:5px 9px; font-size:0.76rem;" onclick="markProductReviewed('${escAttr(String(p.code))}')">OK</button>
+          </div>`).join('') + '</div>';
+      }
+      const exp = typeof expiringSoonList === 'function' ? expiringSoonList() : [];
+      if (exp.length) {
+        html += `<div class="mob-card"><strong style="color:#f87171;">⏰ Por vencer (${exp.length})</strong>` + exp.slice(0, 8).map(e => `
+          <div style="display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-top:1px solid #27272a; font-size:0.84rem;">
+            <span>${escapeHtml(e.name)}${e.kind === 'tanda' ? ' <span style="color:#a1a1aa;">(tanda ' + escapeHtml(fmtDM(e.batch.elab)) + ')</span>' : ''}</span>
+            <span style="color:${e.daysLeft < 0 ? '#f87171' : '#fbbf24'}; white-space:nowrap;">${escapeHtml(whenText(e.daysLeft))} · ${e.remaining} u.</span>
+          </div>`).join('') + '</div>';
+      }
       const todayStr = new Date().toLocaleDateString('es-AR');
       const items = auditLogs.filter(a => a && a.dateStr === todayStr && REVIEW_KINDS[a.kind]);
-      if (!items.length) {
-        host.innerHTML = '<div class="mob-card" style="color:#34d399; text-align:center;">✓ Sin movimientos raros hoy.</div>';
-        return;
+      if (items.length) {
+        const counts = {};
+        items.forEach(a => { counts[a.kind] = (counts[a.kind] || 0) + 1; });
+        html += '<div class="mob-card"><div style="font-size:.78rem;color:#a1a1aa;margin-bottom:8px;">' +
+          Object.entries(counts).map(([k, n]) => n + ' · ' + escapeHtml(REVIEW_KINDS[k])).join(' — ') + '</div>' +
+          items.slice(0, 12).map(a => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #27272a;"><div style="min-width:0;"><span class="badge badge-low">${escapeHtml(REVIEW_KINDS[a.kind])}</span><div style="font-size:.8rem;margin-top:3px;">${escapeHtml(a.detail || '')}</div><div style="font-size:.7rem;color:#a1a1aa;">🕒 ${escapeHtml(a.timeStr || '')}</div></div>${Number(a.amount) ? `<strong style="white-space:nowrap;">${formatMoney(a.amount)}</strong>` : ''}</div>`).join('') + '</div>';
       }
-      const counts = {};
-      items.forEach(a => { counts[a.kind] = (counts[a.kind] || 0) + 1; });
-      host.innerHTML = '<div class="mob-card"><div style="font-size:.78rem;color:#a1a1aa;margin-bottom:8px;">' +
-        Object.entries(counts).map(([k, n]) => n + ' · ' + escapeHtml(REVIEW_KINDS[k])).join(' — ') + '</div>' +
-        items.slice(0, 12).map(a => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #27272a;"><div style="min-width:0;"><span class="badge badge-low">${escapeHtml(REVIEW_KINDS[a.kind])}</span><div style="font-size:.8rem;margin-top:3px;">${escapeHtml(a.detail || '')}</div><div style="font-size:.7rem;color:#a1a1aa;">🕒 ${escapeHtml(a.timeStr || '')}</div></div>${Number(a.amount) ? `<strong style="white-space:nowrap;">${formatMoney(a.amount)}</strong>` : ''}</div>`).join('') +
-        '</div>';
+      host.innerHTML = html || '<div class="mob-card" style="color:#34d399; text-align:center;">✓ Sin novedades para revisar hoy.</div>';
     }
 
     // Al abrir: arma el historial con lo que ya hay en este equipo.

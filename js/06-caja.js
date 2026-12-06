@@ -83,8 +83,11 @@
         stock,
         minStock,
         alertedLow: minStock > 0 && stock <= minStock,
+        review: true,
+        labelPrice: price,
         updatedAt: Date.now()
       });
+      notifyOwner(`🆕 Producto cargado desde la caja\n${name}\nCódigo: ${code}\nPrecio: ${formatMoney(price)} · Stock: ${stock}\n\nRevisalo en la Vista Dueño (Para revisar hoy).`);
       deletedProductCodes = deletedProductCodes.filter(x => String(x && typeof x === 'object' ? x.code : x) !== String(code));
       saveData(KEYS.DELETED_PRODUCTS, deletedProductCodes);
       syncFoldersFromProducts();
@@ -132,23 +135,37 @@
 
     function addToCart(code) {
       const cleanCode = String(code).trim();
-      const prod = products.find(p => p.code.toLowerCase() === cleanCode.toLowerCase());
+      let prod = products.find(p => p.code.toLowerCase() === cleanCode.toLowerCase());
+      let batch = null;
+      if (!prod) {
+        // ¿Es el código de una tanda (ej. sándwiches con vencimiento)?
+        batch = findBatchByCode(cleanCode);
+        if (batch) prod = products.find(p => String(p.code) === String(batch.productCode));
+      }
       if (!prod) {
         playBeep(false);
         openQuickNewBarcodeModal(cleanCode);
         return;
       }
+      if (batch) {
+        const info = batchInfo(batch);
+        if (info.expired) { playBeep(false); showBatchExpiredAlert(batch, prod); return; }
+        if (info.daysLeft <= 1) showToast('⚠️ ' + prod.name + ': ' + (info.daysLeft === 0 ? 'vence HOY' : 'vence mañana'), true);
+      }
       const addQty = consumeScanMultiplier();
       const existing = cart.find(item => item.code === prod.code);
       if (existing) {
         existing.qty += addQty;
+        if (batch) { existing.batches = existing.batches || {}; existing.batches[batch.id] = (existing.batches[batch.id] || 0) + addQty; }
       } else {
-        cart.push({
+        const line = {
           code: prod.code,
           name: prod.name,
           price: getEffectiveProductPrice(prod),
           qty: addQty
-        });
+        };
+        if (batch) line.batches = { [batch.id]: addQty };
+        cart.push(line);
       }
       qrActive = false;
       qrDisplayAmount = null;

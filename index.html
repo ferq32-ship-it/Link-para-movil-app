@@ -42,6 +42,12 @@
 <button class="btn" id="cashierStockAlertBtn" onclick="openCashierStockModal()" title="Ver aviso de poco stock para avisar reposición">
           📦 Stock <span class="badge badge-low" id="cashierLowCountBadge" style="display:none; margin-left:4px; padding:1px 7px;">0</span>
 </button>
+<button class="btn btn-amber" id="ordersToReceiveBtn" onclick="openReceiveOrdersModal()" style="display:none;" title="Mercadería que está por llegar: contala y confirmá">
+          📦 Pedidos por recibir (<span id="ordersToReceiveCount">0</span>)
+        </button>
+<button class="btn btn-amber" id="labelsPendingBtn" onclick="openPendingLabelsModal()" style="display:none;" title="Productos que cambiaron de precio: imprimir etiquetas nuevas">
+          🏷️ Etiquetas nuevas (<span id="labelsPendingCount">0</span>)
+        </button>
 <button class="btn" onclick="openWhatsappOrderModal()" title="Armar pedido para WhatsApp con mínimo de $10.000">
           🛵 Pedido WhatsApp
         </button>
@@ -280,6 +286,7 @@
 <span style="font-size:0.8rem; color:#a1a1aa;">Mirar las ventas de los últimos</span>
 <select class="input-ctrl" id="mobRestockDays" onchange="renderMobileOrders()" style="width:auto;"><option value="7">7 días</option><option value="15">15 días</option><option selected="" value="30">30 días</option><option value="60">60 días</option><option value="90">90 días</option></select>
 </div>
+<div id="mobOrdersTracking"></div>
 <div id="mobOrdersList"></div>
 <p id="mobOrdersNote" style="font-size:0.76rem; color:#a1a1aa; line-height:1.5; margin-top:8px;"></p>
 </div>
@@ -647,6 +654,7 @@
 </div>
 <!-- TAB 1: PRODUCTS + PHOTO + WHATSAPP EXPORT -->
 <div class="tab-content active" id="tabProducts">
+<div style="margin-bottom:10px;"><button class="btn btn-amber" onclick="openBatchManager()">🥪 Tandas con vencimiento (sándwiches y otros)</button></div>
 <div id="adminLowStockBanner" style="display:none; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.45); border-radius:12px; padding:10px 16px; margin-bottom:12px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
 <span id="adminLowStockBannerText" style="color:#fca5a5; font-weight:700; font-size:0.9rem;">
             ⚠️ Hay productos con stock bajo
@@ -916,6 +924,7 @@
 <button class="btn btn-green" onclick="exportRestockCSV()">⬇️ Descargar pedido CSV</button>
 </div>
 </div>
+<div id="adminOrdersTracking" style="margin-bottom:14px;"></div>
 <div class="ranking-grid" id="restockSummary" style="margin-bottom:14px;"></div>
 <div id="restockSupplierGroups"></div>
 <div id="restockMethodNote" style="font-size:.78rem;color:#a1a1aa;margin-top:12px;line-height:1.5;"></div>
@@ -1646,6 +1655,8 @@
   <script src="js/00-core.js"></script>
   <script src="js/00a-seguridad.js"></script>
   <script src="js/00b-historial-y-control.js"></script>
+  <script src="js/00c-pedidos-tandas-etiquetas.js"></script>
+  <script src="js/00d-club-registro.js"></script>
   <script src="js/01-cloud-sync.js"></script>
   <script src="js/02-telegram-alertas.js"></script>
   <script src="js/03-whatsapp-pedidos.js"></script>
@@ -1663,5 +1674,10 @@
   <script src="js/15-segunda-pantalla.js"></script>
   <script src="js/16-camara-movil.js"></script>
 
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("./sw.js").catch(function () {}); });
+}
+</script>
 </body>
 </html>

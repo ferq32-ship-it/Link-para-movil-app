@@ -298,6 +298,7 @@
       saveData(KEYS.PRODUCTS, products);
       saveData(KEYS.SALES, sales);
       touchSaleDay(now);
+      consumeBatchesFromItems(soldCopy, 1);
 
       await checkAndNotifyLowStock(soldCopy);
       pushToCloud();

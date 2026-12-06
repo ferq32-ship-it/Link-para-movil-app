@@ -414,6 +414,13 @@
       if (changed) saveData(KEYS.CONFIG, config);
     }
 
+    // fetch con tiempo máximo: una conexión colgada no debe dejar la sincronización esperando para siempre.
+    function fetchT(url, opts = {}, ms = 15000) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), ms);
+      return fetch(url, { ...opts, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+    }
+
     /* ---------- Login seguro a Firebase (cuenta de email, sin clave secreta) ---------- */
     const FB_AUTH = { idToken: '', exp: 0, pending: null };
 
@@ -434,7 +441,7 @@
     }
 
     async function fbSignInWithPassword(apiKey, email, password) {
-      const res = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(apiKey), {
+      const res = await fetchT('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(apiKey), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password, returnSecureToken: true })
@@ -452,7 +459,7 @@
       if (!FB_AUTH.pending) {
         FB_AUTH.pending = (async () => {
           try {
-            const res = await fetch('https://securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(config.fbApiKey.trim()), {
+            const res = await fetchT('https://securetoken.googleapis.com/v1/token?key=' + encodeURIComponent(config.fbApiKey.trim()), {
               method: 'POST',
               headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
               body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(config.fbRefreshToken.trim())

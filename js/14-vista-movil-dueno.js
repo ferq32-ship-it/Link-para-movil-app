@@ -52,6 +52,24 @@
       }
     }
 
+    // Cuando llegan datos nuevos de la nube, se redibuja la pestaña que el dueño está mirando.
+    let mobRotationPeriod = 'today';
+    function refreshMobileActiveTab() {
+      const visible = Array.from(document.querySelectorAll('.mob-tab')).find(t => t.style.display !== 'none');
+      if (!visible) return;
+      try {
+        const id = visible.id;
+        if (id === 'mobTabHome') renderMobileDashboard();
+        else if (id === 'mobTabRotation') renderMobileRotation(mobRotationPeriod);
+        else if (id === 'mobTabStock') renderMobileStock();
+        else if (id === 'mobTabOrders') {
+          // no pisar las cantidades que está escribiendo en este momento
+          if (!document.activeElement || !document.activeElement.closest || !document.activeElement.closest('#mobOrdersList')) renderMobileOrders();
+        }
+        else if (id === 'mobTabCloud') refreshMobTgStatus();
+      } catch (e) { console.error('Actualizar pestaña del celular:', e); }
+    }
+
     function switchMobileTab(tabId, btnEl) {
       document.querySelectorAll('.mob-tab').forEach(t => t.style.display = 'none');
       document.querySelectorAll('.mob-nav-btn').forEach(b => b.classList.remove('active'));
@@ -127,6 +145,7 @@
     }
 
     function renderMobileRotation(period) {
+      mobRotationPeriod = period || 'today';
       ['mobRotToday', 'mobRotWeek', 'mobRotMonth'].forEach(id => document.getElementById(id).classList.remove('btn-white'));
       if (period === 'today') document.getElementById('mobRotToday').classList.add('btn-white');
       if (period === 'week') document.getElementById('mobRotWeek').classList.add('btn-white');
@@ -286,11 +305,14 @@
 
     function mobSendRestock(btn) {
       const supplier = btn.dataset.supplier;
+      const orderRows = [];
+      const recRows = buildRestockRecommendations().rows;
       const lines = Array.from(document.querySelectorAll('#mobOrdersList .mob-restock-qty'))
         .filter(inp => inp.dataset.supplier === supplier)
         .map(inp => {
-          const row = buildRestockRecommendations().rows.find(r => r.code === inp.dataset.code && r.supplier === supplier);
+          const row = recRows.find(r => r.code === inp.dataset.code && r.supplier === supplier);
           const qty = Math.max(0, Math.floor(Number(inp.value || 0)));
+          if (row && qty > 0) orderRows.push({ code: row.code, name: row.name, qty });
           return row && qty > 0 ? `• ${row.name}: ${qty} unidades` : null;
         }).filter(Boolean);
       if (!lines.length) { showToast('No hay cantidades para pedir a este proveedor', true); return; }
@@ -303,4 +325,5 @@
       }
       const message = `Te paso lo que necesito para el próximo pedido:\n\n${lines.join('\n')}\n\nMuchas gracias.`;
       window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
+      registerOrderSent(supplier, orderRows);
     }

@@ -245,6 +245,7 @@
         showToast('Escaneá al menos un producto primero', true);
         return;
       }
+      if (typeof activeCardOrder !== 'undefined' && (activeCardOrder || cardPending)) { showToast('Hay un cobro con tarjeta en curso.', true); return; }
       stopMpPolling();
       const total = getCartTotal();
       qrActive = true;
@@ -382,6 +383,7 @@
         showToast('Escaneá al menos un producto primero', true);
         return;
       }
+      if (typeof activeCardOrder !== 'undefined' && (activeCardOrder || cardPending)) { showToast('Hay un cobro con tarjeta en curso.', true); return; }
       stopMpPolling();
       const total = getCartTotal();
       document.getElementById('mixedModalTotal').textContent = formatMoney(total);
@@ -448,6 +450,19 @@
       finalizeSale('Mixto', { cashAmount: cashVal, qrAmount: qrVal }, info);
     }
 
+    // Nombre de este equipo (cada compu o celular tiene el suyo; no se comparte por la nube).
+    function deviceLabel() {
+      const n = String(config.deviceName || '').trim();
+      if (n) return n.slice(0, 30);
+      return (window.matchMedia && window.matchMedia('(max-width: 960px)').matches) ? 'Celular' : 'PC';
+    }
+    function saveDeviceName() {
+      const v = String(document.getElementById('deviceNameInput')?.value || '').trim().slice(0, 30);
+      config.deviceName = v;
+      saveData(KEYS.CONFIG, config);
+      showToast('✓ Este equipo se llama "' + deviceLabel() + '"');
+    }
+
     // Evita registrar dos veces la misma venta (doble toque, o Mercado Pago y la cajera a la vez).
     let saleFinalizing = false;
     async function finalizeSale(paymentMethod, split = null, mpInfo = null) {
@@ -458,6 +473,7 @@
       } finally {
         saleFinalizing = false;
         stopMpPolling();
+        if (typeof stopCardPolling === 'function') stopCardPolling();
         setMixedInputsLocked(false);
       }
     }
@@ -524,7 +540,8 @@
         qrAmount: paymentMethod === 'Transferencia / QR' ? total : (split ? split.qrAmount : 0),
         customerDni: cust ? cust.dni : '',
         customerName: cust ? cust.name : '',
-        pointsEarned: earnedPoints
+        pointsEarned: earnedPoints,
+        device: deviceLabel()
       };
       if (mpInfo && mpInfo.mpOrderId) { saleRecord.mpOrderId = mpInfo.mpOrderId; saleRecord.mpPaymentId = mpInfo.mpPaymentId || ''; }
       if (mpInfo && mpInfo.mpManual) saleRecord.mpManual = true;
@@ -550,9 +567,11 @@
       selectedCustomerDni = null;
       qrActive = false;
       qrDisplayAmount = null;
+      if (typeof cardActive !== 'undefined') cardActive = false;
       closeModal('cashModal');
       closeModal('qrModal');
       closeModal('mixedModal');
+      if (document.getElementById('cardModal')) closeModal('cardModal');
       renderCart();
       renderSelectedCustomerUI();
       renderQuickButtons();
@@ -572,5 +591,8 @@
     }
 
     function closeModal(id) {
-      document.getElementById(id).classList.remove('open');
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('open');
+      if (typeof afterModalClosed === 'function') afterModalClosed();
     }

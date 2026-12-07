@@ -128,14 +128,29 @@
     /* ---------- Ganadores para la cajera (avisar y entregar) ---------- */
     function placeText(p) { return p === 1 ? 'el 1.º puesto' : (p === 2 ? 'el 2.º puesto' : 'el 3.º puesto'); }
     function winnerMonthLabel(w) { try { return formatMonthLabelEs(w.ym); } catch (e) { return ''; } }
+    // Premio del ganador: el que quedó guardado en el sorteo, o si estaba vacío, el que está cargado hoy para ese puesto.
+    function winnerPrize(w) {
+      let prize = String(w.prize || '').trim();
+      if (!prize && typeof prizePlan === 'function') {
+        const plan = prizePlan();
+        prize = String((w.kind === 'fidelidad' ? plan.fid : plan['p' + (w.place || 1)]) || '').trim();
+      }
+      return prize;
+    }
     function winnerMessage(w) {
       const c = customers.find(x => String(x.dni) === String(w.dni));
       const first = String((c && c.name) || w.name || '').trim().split(/\s+/)[0] || '';
-      const prize = String(w.prize || '').trim();
-      const head = w.kind === 'fidelidad'
-        ? `Buen día ${first}, ¡felicidades! 🏆 Fuiste el socio con más puntos de ${winnerMonthLabel(w)} en el Club Paso.`
-        : `Buen día ${first}, ¡felicidades! 🎉 Saliste en ${placeText(w.place)} del sorteo de ${winnerMonthLabel(w)} del Club Paso.`;
-      return head + (prize ? ` Ganaste: ${prize}.` : '') + ' Pasá por el local con tu DNI a retirar tu premio.';
+      const prize = winnerPrize(w);
+      const lines = [
+        (first ? `Buen día ${first}, ¡felicidades! ` : 'Buen día, ¡felicidades! ') + (w.kind === 'fidelidad' ? '🏆' : '🎉'),
+        '',
+        w.kind === 'fidelidad'
+          ? `Fuiste el socio con más puntos de ${winnerMonthLabel(w)} en el Club Paso.`
+          : `Saliste en ${placeText(w.place)} del sorteo de ${winnerMonthLabel(w)} del Club Paso.`
+      ];
+      if (prize) lines.push('', 'Ganaste:', '*' + prize.toLocaleUpperCase('es-AR') + '*');
+      lines.push('', 'Pasá por el local con tu DNI a retirar tu premio. ¡Te esperamos!', 'Paso — Bebidas y Mini Market');
+      return lines.join('\n');
     }
     function pendingPrizeWinners() {
       return clubWinnersList().filter(w => w && !w.delivered).sort((a, b) => String(a.ym).localeCompare(String(b.ym)) || (a.kind === b.kind ? a.place - b.place : (a.kind === 'sorteo' ? -1 : 1)));
@@ -159,7 +174,7 @@
           return `<div style="border-top:1px solid #27272a; padding:10px 0;">
             <div style="display:flex; justify-content:space-between; gap:8px; align-items:flex-start;">
               <div style="min-width:0;"><strong>${medal(w)} ${escapeHtml(w.name)}</strong> <span style="font-size:.78rem;color:#a1a1aa;">DNI ${escapeHtml(w.dni)}</span>
-                <div style="font-size:.8rem;color:#d4d4d8;">${escapeHtml(what)}${w.prize ? ' · <b>' + escapeHtml(w.prize) + '</b>' : ''}</div>
+                <div style="font-size:.8rem;color:#d4d4d8;">${escapeHtml(what)}${winnerPrize(w) ? ' · <b>' + escapeHtml(winnerPrize(w)) + '</b>' : ''}</div>
                 <div style="font-size:.76rem;color:#a1a1aa;">${phone ? escapeHtml(phone) : 'Sin teléfono cargado'}${w.notifiedAt ? ' · <span style="color:#34d399;">✓ Avisado ' + escapeHtml(dayHhmm(w.notifiedAt)) + '</span>' : ''}</div>
               </div>
             </div>
@@ -178,7 +193,8 @@
       const c = customers.find(x => String(x.dni) === String(w.dni));
       const phone = formatWhatsappPhoneAr(c && c.phone);
       if (!phone) { showToast('El teléfono de ' + w.name + ' no parece válido', true); return; }
-      window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(winnerMessage(w)), '_blank');
+      if (!winnerPrize(w) && !confirm('Todavía no está cargado qué ganó (Admin → Clientes y Puntos → premios). ¿Mandar el mensaje igual, sin decir el premio?')) return;
+      window.open(waLink(phone, winnerMessage(w)), '_blank');
       w.notifiedAt = new Date().toISOString();
       saveClubWinners();
       openWinnersModal();
@@ -191,7 +207,7 @@
       w.deliveredAt = new Date().toISOString();
       w.deliveredBy = 'Caja';
       saveClubWinners();
-      notifyOwner('🎁 Premio entregado en la caja\n' + w.name + ' (DNI ' + w.dni + ')' + (w.prize ? '\n' + w.prize : '') + '\n' + (w.kind === 'fidelidad' ? 'Fidelidad ' : 'Sorteo ') + winnerMonthLabel(w));
+      notifyOwner('🎁 Premio entregado en la caja\n' + w.name + ' (DNI ' + w.dni + ')' + (winnerPrize(w) ? '\n' + winnerPrize(w) : '') + '\n' + (w.kind === 'fidelidad' ? 'Fidelidad ' : 'Sorteo ') + winnerMonthLabel(w));
       showToast('✓ Premio entregado a ' + w.name);
       openWinnersModal();
       updateWinnersBadge();

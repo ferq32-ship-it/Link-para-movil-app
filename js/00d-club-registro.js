@@ -72,7 +72,7 @@
       if (!c) return;
       const phone = formatWhatsappPhoneAr(c.phone);
       if (!phone) { showToast('El teléfono de ' + c.name + ' no parece válido', true); return; }
-      window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(welcomeMessageFor(c)), '_blank');
+      window.open(waLink(phone, welcomeMessageFor(c)), '_blank');
       markWelcome(dni, true);
     }
     function skipWelcome(dni) { markWelcome(dni, false); }

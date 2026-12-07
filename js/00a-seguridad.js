@@ -187,6 +187,7 @@
       const wrap = document.createElement('div');
       wrap.className = 'modal-backdrop open';
       wrap.id = 'secretModal';
+      wrap.dataset.cancelable = opts.cancelable ? '1' : '';
       wrap.style.setProperty('z-index', '400', 'important');
       wrap.style.setProperty('background', 'rgba(5,5,5,0.97)', 'important');
       const box = document.createElement('div');

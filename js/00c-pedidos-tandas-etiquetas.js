@@ -11,6 +11,7 @@
       const wrap = document.createElement('div');
       wrap.className = 'modal-backdrop open';
       wrap.id = id;
+      wrap.dataset.dynamic = '1';
       const box = document.createElement('div');
       box.className = 'modal-box';
       box.style.cssText = 'max-width:' + (width || 560) + 'px; max-height:92vh; overflow-y:auto;';
@@ -30,7 +31,7 @@
       document.body.appendChild(wrap);
       return body;
     }
-    function closePasoModal(id) { const el = document.getElementById(id); if (el) el.remove(); }
+    function closePasoModal(id) { const el = document.getElementById(id); if (el) { el.remove(); if (typeof afterModalClosed === 'function') afterModalClosed(); } }
     function setPasoModalBody(id, html) { const b = document.getElementById(id + 'Body'); if (b) b.innerHTML = html; }
 
     /* ---------- Fechas ---------- */

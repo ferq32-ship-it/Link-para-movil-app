@@ -282,6 +282,8 @@
       try { fillPrizePlanInputs(); renderClubWinners(); } catch (e) {}
       document.getElementById('waMinDeliveryInput').value = config.waMinDelivery || 10000;
       document.getElementById('mpAliasInput').value = config.mpAlias || '';
+      if (document.getElementById('deviceNameInput')) document.getElementById('deviceNameInput').value = config.deviceName || '';
+      if (document.getElementById('pointEnabledInput')) document.getElementById('pointEnabledInput').checked = Boolean(config.pointEnabled);
       if (document.getElementById('mpAutoEnabledInput')) {
         document.getElementById('mpAutoEnabledInput').checked = Boolean(config.mpAutoEnabled);
       }

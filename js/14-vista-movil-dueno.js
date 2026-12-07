@@ -20,6 +20,10 @@
     function exitMobileOwnerMode() {
       document.getElementById('mobileOwnerView').style.display = 'none';
       document.getElementById('cashierView').style.display = 'block';
+      // Si se entró directo a la Vista Dueño, para usar la caja igual hay que poner el código de acceso.
+      let ok = entrySessionUnlocked;
+      try { ok = ok || sessionStorage.getItem(ENTRY_UNLOCKED_SESSION_KEY) === '1'; } catch (e) {}
+      if (!ok) openEntryGateModal();
     }
 
     function finishMobileUnlock() {
@@ -133,7 +137,7 @@
           return `
             <div class="mob-card">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <span style="font-size:0.8rem; color:#a1a1aa;">🕒 ${s.timeStr}</span>
+                <span style="font-size:0.8rem; color:#a1a1aa;">🕒 ${s.timeStr}${s.device ? ' · ' + escapeHtml(s.device) : ''}</span>
                 <span class="badge ${isCash ? 'badge-cash' : (isMix ? 'badge-mix' : 'badge-qr')}">${s.paymentMethod}</span>
               </div>
               <div style="font-size:0.88rem; margin-bottom:6px;">${itemsStr}</div>
@@ -324,6 +328,6 @@
         if (!phone) return;
       }
       const message = supplierMessageFor(lines);
-      window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
+      window.open(waLink(phone, message), '_blank');
       registerOrderSent(supplier, orderRows);
     }

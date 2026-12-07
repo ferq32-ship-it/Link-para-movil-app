@@ -562,6 +562,7 @@
       VENTA_ANULADA: 'Venta anulada',
       RETIRO_CAJA: 'Retiro de caja',
       QR_CONFIRMADO_A_MANO: 'QR confirmado a mano',
+      TARJETA_CONFIRMADA_A_MANO: 'Tarjeta confirmada a mano',
       MP_PAGO_SIN_VENTA: 'Pago QR sin venta'
     };
     function renderMobileReview() {

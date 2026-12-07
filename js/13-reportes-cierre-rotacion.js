@@ -152,9 +152,12 @@
           badgeHtml = `<span class="badge badge-cash">Efectivo</span>`;
         } else if (s.paymentMethod === 'Mixto') {
           badgeHtml = `<span class="badge badge-mix">Mixto (${formatMoney(s.cashAmount)} Ef. + ${formatMoney(s.qrAmount)} QR)</span>`;
+        } else if (s.paymentMethod === 'Tarjeta') {
+          badgeHtml = `<span class="badge badge-qr">💳 Tarjeta</span>`;
         } else {
           badgeHtml = `<span class="badge badge-qr">Transferencia / QR</span>`;
         }
+        if (s.mpManual) badgeHtml += ` <span class="badge badge-low" title="Mercado Pago no lo confirmó: se confirmó a mano">a mano</span>`;
 
         const custCell = s.customerName
           ? `<span class="badge badge-pts">${escapeHtml(s.customerName)} (+${s.pointsEarned || 0} pts)</span>`
@@ -162,7 +165,7 @@
 
         tr.innerHTML = `
           <td>${s.dateStr}</td>
-          <td style="font-variant-numeric:tabular-nums;">${s.timeStr}</td>
+          <td style="font-variant-numeric:tabular-nums;">${s.timeStr}${s.device ? `<div style="font-size:0.7rem; color:#71717a;">${escapeHtml(s.device)}</div>` : ''}</td>
           <td>${s.voidOf ? '<span class="badge badge-low">↩ ANULACIÓN</span> ' : ''}${s.voidedBy ? '<span class="badge badge-low">ANULADA</span> ' : ''}${itemsSummary}${s.voidReason ? `<div style="font-size:0.78rem;color:#fca5a5;">Motivo: ${escapeHtml(s.voidReason)}</div>` : ''}${(!s.voidOf && !s.voidedBy) ? `<div style="margin-top:4px;"><button class="btn" style="padding:3px 8px;font-size:0.72rem;" onclick="voidSale('${escAttr(String(s.id))}')">↩ Anular venta</button></div>` : ''}</td>
           <td>${custCell}</td>
           <td>${badgeHtml}</td>
@@ -467,7 +470,7 @@
       }
       const lines = supplierRows.map(r => `• ${r.name}: ${r.suggested} unidades`).join('\n');
       const message = supplierMessageFor(lines);
-      const url = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+      const url = waLink(phone, message);
       window.open(url, '_blank');
       registerOrderSent(supplierName, supplierRows.map(r => ({ code: r.code, name: r.name, qty: r.suggested })));
     }
@@ -565,7 +568,7 @@
         showToast('No hay registros en este período para descargar', true);
         return;
       }
-      const rows = [['Tipo', 'Fecha', 'Horario', 'Detalle / Aclaracion', 'Cliente / Responsable', 'DNI', 'Puntos Sumados', 'Medio de Pago', 'Efectivo', 'QR/Transferencia', 'Total']];
+      const rows = [['Tipo', 'Fecha', 'Horario', 'Detalle / Aclaracion', 'Cliente / Responsable', 'DNI', 'Puntos Sumados', 'Medio de Pago', 'Efectivo', 'QR/Transferencia', 'Total', 'Equipo']];
       rowsToExport.forEach(s => {
         if (s.entryType === 'GIFT') {
           const det = 'REGALO DE CUMPLEAÑOS - ' + (s.items || []).map(i => i.name).join(', ');
@@ -606,7 +609,8 @@
           s.paymentMethod || '',
           cashVal,
           qrVal,
-          s.total || 0
+          s.total || 0,
+          `"${(String(s.device || '') + (s.mpManual ? ' (QR confirmado a mano)' : '')).replace(/"/g, '""')}"`
         ]);
       });
       const csv = rows.map(r => r.join(';')).join('\r\n');

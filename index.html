@@ -21,7 +21,7 @@
 <!-- CASHIER INTERFACE -->
 <div id="cashierView">
 <div class="mobile-owner-banner">
-<span style="font-size:0.84rem; color:#e4e4e7;">¿Estás viendo desde tu celular en el taller?</span>
+<span style="font-size:0.84rem; color:#e4e4e7;">¿Sos el dueño? Mirá el resumen del día.</span>
 <button class="btn btn-white" onclick="switchToMobileOwnerMode()" style="padding:7px 12px; font-size:0.82rem;">
         📱 Abrir Vista Dueño
       </button>
@@ -187,6 +187,9 @@
 <button class="btn btn-mix btn-lg" onclick="openMixedModal()">
             🔀 COBRO MIXTO <span style="font-size:0.74rem; opacity:0.85; margin-left:4px;">[F8]</span>
 </button>
+<button class="btn btn-card btn-lg" id="btnCardPay" onclick="triggerCardPayment()" style="display:none;">
+            💳 PAGAR CON TARJETA <span style="font-size:0.74rem; opacity:0.85; margin-left:4px;">[F6]</span>
+</button>
 </div>
 </aside>
 </main>
@@ -265,7 +268,7 @@
 <strong id="mobStatCash" style="color:#34d399;">$ 0</strong>
 </div>
 <div class="mob-stat">
-<span>Transferencia / QR</span>
+<span>QR / Tarjeta</span>
 <strong id="mobStatQr" style="color:#38bdf8;">$ 0</strong>
 </div>
 </div>
@@ -273,6 +276,17 @@
           🔎 Para revisar hoy
         </h4>
 <div id="mobReviewBox"></div>
+<h4 style="font-size:0.85rem; text-transform:uppercase; letter-spacing:0.06em; color:#a1a1aa; margin:14px 0 8px;">
+          💰 Control Mercado Pago
+        </h4>
+<div class="mob-card" style="margin-bottom:12px;">
+<div style="font-size:0.8rem; color:#a1a1aa; margin-bottom:8px;">Compara lo que entró por QR y tarjeta en Mercado Pago con las ventas de la caja.</div>
+<div style="display:flex; gap:8px;">
+<button class="btn btn-mp" onclick="runMpControl('today')" style="flex:1;">Revisar hoy</button>
+<button class="btn" onclick="runMpControl('yesterday')" style="flex:1;">Ayer</button>
+</div>
+<div id="mobMpControl" style="margin-top:10px;"></div>
+</div>
 <h4 style="font-size:0.85rem; text-transform:uppercase; letter-spacing:0.06em; color:#a1a1aa; margin:14px 0 8px;">
           Últimas Ventas Registradas
         </h4>
@@ -308,6 +322,13 @@
 <div class="mob-container mob-tab" id="mobTabCloud" style="display:none;">
 <div class="mob-card">
 <h4 style="margin-bottom:8px;">☁️ Enlace a la Nube (Firebase)</h4>
+<div class="form-group" style="background:#0f0f10; border:1px solid #27272a; border-radius:10px; padding:10px;">
+<label>Nombre de este equipo (sale en cada venta del historial)</label>
+<div style="display:flex; gap:8px;">
+<input class="input-ctrl" id="deviceNameInput" maxlength="30" placeholder="Ej: PC Caja, Celular Ferna" type="text"/>
+<button class="btn btn-green" onclick="saveDeviceName()" type="button">Guardar</button>
+</div>
+</div>
 <div class="form-group">
 <label>URL de Firebase Realtime Database</label>
 <input class="input-ctrl" id="mobFirebaseUrlInput" placeholder="https://tu-proyecto-default-rtdb.firebaseio.com" type="text"/>
@@ -391,6 +412,7 @@
 <button class="btn" id="btnFullscreen" onclick="toggleFullScreen()" style="font-size:0.8rem;">
           ⛶ Pantalla Completa (F11)
         </button>
+<span id="custFullscreenHint" style="display:none; font-size:0.72rem; color:#71717a;">Tocá la pantalla para verla completa</span>
 </div>
 </header>
 <div class="cust-body">
@@ -412,6 +434,12 @@
 <div class="cust-qr-card" id="custQrCard">
 <div id="custQrContainer"></div>
 <div class="cust-qr-hint">Escaneá con Mercado Pago o MODO</div>
+</div>
+<div class="cust-card-card" id="custCardCard">
+<div style="font-size:3.2rem;">💳</div>
+<div class="cust-card-title">Pagá con tarjeta en el posnet</div>
+<div class="cust-card-price">Precio de contado: <strong id="custCardAmount">$ 0</strong></div>
+<div class="cust-card-note">En 1 pago, sin recargo.<br/>En cuotas, el interés lo cobra la tarjeta: lo ves en el posnet antes de confirmar.</div>
 </div>
 </div>
 </div>
@@ -588,6 +616,24 @@
 </div>
 </div>
 </div>
+<!-- CARD (POINT) PAYMENT MODAL -->
+<div class="modal-backdrop" id="cardModal">
+<div class="modal-box" style="text-align:center;">
+<div class="modal-head">
+<h3>💳 Pago con tarjeta (posnet)</h3>
+<button class="btn" onclick="cancelCardView()">✕</button>
+</div>
+<p style="color:#a1a1aa; font-size:0.92rem;">El monto se manda solo al posnet. El cliente elige débito, crédito y cuotas ahí.</p>
+<div id="cardModalTotal" style="font-size:2.2rem; font-weight:800; margin-top:10px;">$ 0</div>
+<div style="font-size:3rem; margin:10px 0;">💳</div>
+<div class="mp-status" id="cardStatusText">Mandando el cobro al posnet...</div>
+<button class="btn btn-card" id="cardRetryBtn" onclick="retryCardPayment()" style="width:100%; margin-bottom:10px; display:none;">🔄 Mandar de nuevo al posnet</button>
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+<button class="btn" onclick="cancelCardView()">Volver</button>
+<button class="btn btn-card" onclick="confirmCardManual()">✓ Aprobado en el posnet</button>
+</div>
+</div>
+</div>
 <!-- MIXED PAYMENT MODAL -->
 <div class="modal-backdrop" id="mixedModal">
 <div class="modal-box">
@@ -654,6 +700,7 @@
 <button class="btn btn-amber" onclick="openProductLoader()">📋 Cargar productos</button>
 <button class="btn" onclick="manualSyncNow()">🔄 Sincronizar</button>
 <button class="btn btn-green" onclick="downloadFullBackup()">💾 Copia de Seguridad</button>
+<button class="btn" onclick="closeModal('adminModal'); switchToMobileOwnerMode()" title="Resumen para controlar de un vistazo (ventas de hoy, para revisar, pedidos)">📱 Vista Dueño</button>
 <button class="btn" onclick="closeModal('adminModal')">Cerrar Panel ✕</button>
 </div>
 </div>
@@ -866,7 +913,7 @@
 <strong id="statCash" style="color:#34d399;">$ 0</strong>
 </div>
 <div class="stat-card">
-<span>Total Transferencia / QR</span>
+<span>Total QR / Tarjeta / Transf.</span>
 <strong id="statQr" style="color:#38bdf8;">$ 0</strong>
 </div>
 <div class="stat-card">
@@ -1327,6 +1374,17 @@
 </details>
 <button class="btn btn-green" onclick="saveMpAutoConfig()">Guardar</button>
 </div>
+<div style="border-top:1px solid #27272a; padding-top:12px; margin-bottom:10px;">
+<h4 style="margin-bottom:6px;">💳 Posnet Point (tarjetas)</h4>
+<p style="font-size:0.78rem; color:#a1a1aa; margin-bottom:8px;">La caja manda el monto al posnet y la venta se registra sola cuando se aprueba. El cliente elige débito, crédito y cuotas en el posnet. Primero hay que tener la caja de Mercado Pago preparada (arriba).</p>
+<button class="btn btn-card" onclick="pointSearch()" style="width:100%; margin-bottom:8px;">🔎 Buscar mi Point</button>
+<div id="pointListBox" style="font-size:0.82rem; margin-bottom:8px;"></div>
+<label style="display:flex; align-items:center; gap:8px; cursor:pointer; color:#ffffff; font-weight:600; margin-bottom:8px;">
+<input class="chk-box" id="pointEnabledInput" type="checkbox"/>
+<span>Mostrar "Pagar con tarjeta" en esta caja</span>
+</label>
+<button class="btn btn-green" onclick="savePointConfig()">Guardar</button>
+</div>
 <div class="form-group" style="border-top:1px solid #27272a; padding-top:12px; margin-bottom:8px;">
 <label>PIN de Administrador (6 a 12 números)</label>
 <p style="font-size:0.78rem; color:#a1a1aa; margin-bottom:8px;">Se guarda cifrado y se pide dos veces para evitar errores.</p>
@@ -1722,6 +1780,8 @@
   <script src="js/14-vista-movil-dueno.js"></script>
   <script src="js/15-segunda-pantalla.js"></script>
   <script src="js/16-camara-movil.js"></script>
+  <script src="js/17-ventanas-y-lector.js"></script>
+  <script src="js/18-tarjeta-y-control.js"></script>
 
 <script>
 if ("serviceWorker" in navigator) {

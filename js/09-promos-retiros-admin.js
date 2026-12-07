@@ -413,6 +413,13 @@
       `).join('');
     }
 
+    // Link para abrir WhatsApp con el mensaje listo. Se usa api.whatsapp.com porque
+    // el link corto wa.me rompe algunos emojis (llegaban como "�").
+    function waLink(phone, text) {
+      const p = String(phone || '').replace(/\D/g, '');
+      return 'https://api.whatsapp.com/send?' + (p ? 'phone=' + p + '&' : '') + 'text=' + encodeURIComponent(String(text || ''));
+    }
+
     function formatWhatsappPhoneAr(rawPhone) {
       let digits = String(rawPhone || '').replace(/\D/g, '');
       if (!digits || digits.length < 8) return '';
@@ -434,7 +441,7 @@
         showToast('Este cliente no tiene celular válido cargado', true);
         return;
       }
-      const url = `https://wa.me/${waDigits}?text=${encodeURIComponent(customMessage)}`;
+      const url = waLink(waDigits, customMessage);
       window.open(url, '_blank');
     }
 

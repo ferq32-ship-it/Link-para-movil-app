@@ -117,8 +117,8 @@
 
     function addToCart(code) {
       // Con un cobro QR en curso no se puede cambiar el carrito: el monto ya está en Mercado Pago.
-      if (typeof activeMpOrder !== 'undefined' && (activeMpOrder || mpPending)) {
-        showToast('Hay un cobro con QR en curso. Cancelalo antes de agregar productos.', true);
+      if ((typeof paymentInProgress === 'function' && paymentInProgress()) || (typeof activeMpOrder !== 'undefined' && (activeMpOrder || mpPending))) {
+        showToast('Hay un cobro con QR o tarjeta en curso. Cancelalo antes de agregar productos.', true);
         return;
       }
       const cleanCode = String(code).trim();

@@ -13,6 +13,8 @@
         qrDisplayAmount,
         mpQrPayload: activeMpQrPayload,
         mpPending,
+        cardActive: (typeof cardActive !== 'undefined') ? cardActive : false,
+        cardAmount: (typeof cardAmount !== 'undefined') ? cardAmount : 0,
         customerInfo: cust ? {
           name: cust.name,
           dni: cust.dni,

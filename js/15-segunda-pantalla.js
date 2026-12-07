@@ -1,9 +1,34 @@
     /* =========================================================
        SECOND SCREEN LAUNCHER & CUSTOMER DISPLAY CONTROLLER
        ========================================================= */
-    function openSecondScreen() {
-      const baseUrl = window.location.href.split('?')[0];
-      window.open(baseUrl + '?screen=cliente', 'PasoSegundaPantalla', 'width=1280,height=720');
+    // Abre la pantalla del cliente directo en el otro monitor, ocupándolo entero.
+    // La primera vez Chrome pide permiso para "administrar ventanas en todas tus pantallas": hay que tocar Permitir.
+    let secondScreenWin = null;
+    async function openSecondScreen() {
+      const url = window.location.href.split('?')[0] + '?screen=cliente';
+      let target = null;
+      try {
+        if ('getScreenDetails' in window) {
+          const sd = await window.getScreenDetails();
+          target = (sd.screens || []).find(s => s !== sd.currentScreen && !s.isPrimary) || (sd.screens || []).find(s => s !== sd.currentScreen) || null;
+        }
+      } catch (e) { target = null; }
+      const features = target
+        ? `popup,left=${target.availLeft},top=${target.availTop},width=${target.availWidth},height=${target.availHeight}`
+        : 'popup,width=1280,height=720';
+      let w = null;
+      try { w = window.open(url, 'PasoSegundaPantalla', features); } catch (e) { w = null; }
+      if (!w) {
+        showToast('Chrome no dejó abrir la ventana. Tocá de nuevo "Segunda Pantalla" (y si aparece el aviso de ventanas bloqueadas, elegí Permitir siempre).', true);
+        return;
+      }
+      secondScreenWin = w;
+      if (target) {
+        try { w.moveTo(target.availLeft, target.availTop); w.resizeTo(target.availWidth, target.availHeight); } catch (e) {}
+        showToast('✓ Pantalla del cliente abierta en el otro monitor. Tocala una vez para que quede en pantalla completa.');
+      } else {
+        showToast('Pantalla del cliente abierta: arrastrala al otro monitor y tocala una vez para pantalla completa.');
+      }
       broadcastState('INIT');
     }
 
@@ -13,6 +38,21 @@
       } else {
         document.exitFullscreen().catch(() => {});
       }
+    }
+
+    // Pantalla del cliente: al primer toque (o tecla) entra en pantalla completa.
+    // Si por algo se sale, el próximo toque la vuelve a poner.
+    function setupCustomerFullscreen() {
+      const enter = () => {
+        if (document.fullscreenElement) return;
+        try { document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {}
+      };
+      document.addEventListener('pointerdown', (e) => { if (!(e.target && e.target.closest && e.target.closest('#btnFullscreen'))) enter(); }, true);
+      document.addEventListener('keydown', (e) => { if (e.key !== 'Escape' && e.key !== 'F11') enter(); }, true);
+      const hint = document.getElementById('custFullscreenHint');
+      const upd = () => { if (hint) hint.style.display = document.fullscreenElement ? 'none' : 'block'; };
+      document.addEventListener('fullscreenchange', upd);
+      upd();
     }
 
     let promoIdx = 0;
@@ -26,6 +66,7 @@
       document.getElementById('customerView').style.display = 'flex';
 
       startPromoLoop();
+      setupCustomerFullscreen();
 
       const initial = loadData(KEYS.LIVE_STATE, null);
       if (initial) applyCustomerState(initial);
@@ -177,6 +218,13 @@
         loyBadge.classList.remove('visible');
       }
 
+      const cardBox = document.getElementById('custCardCard');
+      if (cardBox) {
+        if (state.cardActive) {
+          document.getElementById('custCardAmount').textContent = formatMoney(state.cardAmount || total);
+          cardBox.classList.add('visible');
+        } else cardBox.classList.remove('visible');
+      }
       const qrCard = document.getElementById('custQrCard');
       const qrAmtLabel = document.getElementById('custQrAmountLabel');
       if (state.qrActive) {
@@ -256,19 +304,7 @@
 
       const anyModalOpen = Array.from(document.querySelectorAll('.modal-backdrop')).some(m => m.classList.contains('open'));
 
-      if (e.key === 'Escape') {
-        if (document.getElementById('qrModal')?.classList.contains('open')) {
-          cancelQrView();
-          return;
-        }
-        if (document.getElementById('mixedModal')?.classList.contains('open')) {
-          cancelMixedView();
-          return;
-        }
-        document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open'));
-        focusScanner();
-        return;
-      }
+      // Esc lo maneja js/17-ventanas-y-lector.js (cierra la ventana de más arriba).
 
       if (anyModalOpen) return;
 
@@ -281,6 +317,9 @@
       } else if (e.key === 'F8') {
         e.preventDefault();
         openMixedModal();
+      } else if (e.key === 'F6' && config.pointEnabled) {
+        e.preventDefault();
+        triggerCardPayment();
       }
     });
 
@@ -297,7 +336,10 @@
       if (getFirebaseEndpoint()) pullFromCloud(false);
       let wasUnlocked = false;
       try { wasUnlocked = sessionStorage.getItem(ENTRY_UNLOCKED_SESSION_KEY) === '1'; } catch (e) {}
-      if (!wasUnlocked && !entrySessionUnlocked) {
+      if (params.get('mode') === 'movil') {
+        // Link directo a la Vista Dueño (pide el PIN de administrador).
+        switchToMobileOwnerMode();
+      } else if (!wasUnlocked && !entrySessionUnlocked) {
         openEntryGateModal();
       }
     }

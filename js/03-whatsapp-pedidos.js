@@ -66,10 +66,9 @@
     }
 
     function sendWhatsappOrderLink() {
-      const txt = encodeURIComponent(document.getElementById('waOrderTextArea')?.value || '');
+      const txt = document.getElementById('waOrderTextArea')?.value || '';
       const phone = String(config.waBusinessPhone || '').replace(/\D/g, '');
-      const url = phone ? `https://wa.me/${phone}?text=${txt}` : `https://wa.me/?text=${txt}`;
-      window.open(url, '_blank');
+      window.open(waLink(phone, txt), '_blank');
     }
 
     function loadOrderItemsToCashierCart() {

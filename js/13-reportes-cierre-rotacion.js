@@ -5,7 +5,7 @@
       const now = new Date();
       const todayStr = now.toLocaleDateString('es-AR');
       const ymNow = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-      const cutoff7d = now.getTime() - 7 * 86400000;
+      const cutoff7d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
 
       return sales.filter(s => {
         if (s.entryType === 'SHIFT_CLOSE') {
@@ -152,10 +152,26 @@
         tbody.appendChild(tr);
       });
 
+      let countShown = salesOnly.filter(s => !s.voidOf && !s.voidedBy).length;
+      // Semana, mes y todo el historial: los totales salen del historial diario, que no se recorta.
+      let periodNote = '';
+      try {
+        const agg = periodTotalsFromDaily(activeSalesFilter);
+        if (agg) {
+          sumTotal = agg.tot; sumCash = agg.cash; sumQr = agg.qr; countShown = agg.tk;
+          const oldestLocal = salesOnly.reduce((m, s) => (s.isoDate && (!m || s.isoDate < m) ? s.isoDate : m), null);
+          if (agg.firstDay && oldestLocal && localDateStamp(oldestLocal) > agg.firstDay) {
+            periodNote = 'Los totales incluyen todo el período. La lista muestra el detalle desde el ' + new Date(oldestLocal).toLocaleDateString('es-AR') + ' (lo anterior queda resumido por día en el Resumen del negocio).';
+          }
+        }
+      } catch (e) {}
+      const noteEl = document.getElementById('salesPeriodNote');
+      if (noteEl) { noteEl.textContent = periodNote; noteEl.style.display = periodNote ? 'block' : 'none'; }
       document.getElementById('statTotal').textContent = formatMoney(sumTotal);
       document.getElementById('statCash').textContent = formatMoney(sumCash);
       document.getElementById('statQr').textContent = formatMoney(sumQr);
-      document.getElementById('statCount').textContent = salesOnly.filter(s => !s.voidOf && !s.voidedBy).length;
+      document.getElementById('statCount').textContent = countShown;
+      try { updateOpenShiftCard(); } catch (e) {}
 
       const filteredAudits = filterAuditLogsByPeriod(activeSalesFilter);
       const auditBody = document.getElementById('adminAuditBody');
@@ -318,17 +334,18 @@
     let currentRestockRows = [];
 
     function restockEscape(value) {
-      return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+      return escapeHtml(value);
     }
 
     function buildRestockRecommendations() {
       const historyDays = Number(document.getElementById('restockCoverageDays')?.value || 30);
       const agg = aggregateSales(historyDays);
       const span = agg.span;
+      const rates = restockRates(historyDays);
       const rows = products.map(p => {
         const a = agg.map[String(p.code)];
         const qty28 = a ? Math.max(0, a.qty) : 0;
-        const avgDaily = qty28 / span;
+        const avgDaily = Number(rates[String(p.code)] || 0);
         const stock = Math.max(0, Number(p.stock || 0));
         const minStock = Math.max(0, Number(p.minStock || 0));
         const supplier = p.supplier || 'Sin Proveedor';
@@ -430,7 +447,7 @@
         if (!phone) return;
       }
       const lines = supplierRows.map(r => `• ${r.name}: ${r.suggested} unidades`).join('\n');
-      const message = `Te paso lo que necesito para el próximo pedido:\n\n${lines}\n\nMuchas gracias.`;
+      const message = supplierMessageFor(lines);
       const url = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
       window.open(url, '_blank');
       registerOrderSent(supplierName, supplierRows.map(r => ({ code: r.code, name: r.name, qty: r.suggested })));
@@ -522,48 +539,6 @@
       return { topSellers, zeroSellers };
     }
 
-    function renderAdminRotation(period) {
-      ['rotFilterToday', 'rotFilterWeek', 'rotFilterMonth'].forEach(id => {
-        document.getElementById(id).classList.remove('btn-white');
-      });
-      if (period === 'today') document.getElementById('rotFilterToday').classList.add('btn-white');
-      if (period === 'week') document.getElementById('rotFilterWeek').classList.add('btn-white');
-      if (period === 'month') document.getElementById('rotFilterMonth').classList.add('btn-white');
-
-      const { topSellers, zeroSellers } = computeRotationStats(period);
-
-      const topBody = document.getElementById('adminTopSellersBody');
-      topBody.innerHTML = topSellers.length === 0
-        ? `<tr><td colspan="4" style="text-align:center; color:#71717a; padding:20px;">Sin ventas registradas en este período.</td></tr>`
-        : topSellers.map((item, idx) => `
-          <tr>
-            <td style="font-weight:800; color:#fbbf24;">#${idx + 1}</td>
-            <td style="font-weight:600;">${escapeHtml(item.name)}</td>
-            <td><span class="badge badge-cash">${item.qty} un.</span></td>
-            <td style="font-weight:700;">${formatMoney(item.revenue)}</td>
-          </tr>
-        `).join('');
-
-      const outSummaryEl = document.getElementById('rotMonthlyOutflowsSummary');
-      if (outSummaryEl) {
-        const now = new Date();
-        const ymNow = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        const monthOuts = cashOutflows.filter(c => localYM(c.isoDate) === ymNow);
-        const sumOuts = monthOuts.reduce((acc, c) => acc + Number(c.amount || 0), 0);
-        outSummaryEl.textContent = `💸 Retiros / Gastos del mes (${monthOuts.length}): ${formatMoney(sumOuts)}`;
-      }
-      const zeroBody = document.getElementById('adminZeroSellersBody');
-      zeroBody.innerHTML = zeroSellers.length === 0
-        ? `<tr><td colspan="4" style="text-align:center; color:#34d399; padding:20px;">¡Todos los productos tuvieron movimiento!</td></tr>`
-        : zeroSellers.map(p => `
-          <tr>
-            <td style="font-weight:600;">${escapeHtml(p.name)}</td>
-            <td><span class="badge badge-folder">${escapeHtml(p.supplier)}</span></td>
-            <td>${p.stock} un.</td>
-            <td>${formatMoney(p.price)}</td>
-          </tr>
-        `).join('');
-    }
 
     function exportSalesCSV() {
       const rowsToExport = getHistoryEntriesForPeriod(activeSalesFilter || 'all');
@@ -1109,7 +1084,7 @@
     }
 
     function escapeHtmlLite(str) {
-      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return escapeHtml(str);
     }
 
     async function linkDiskBackupFile() {

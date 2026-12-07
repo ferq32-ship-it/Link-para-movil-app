@@ -249,6 +249,7 @@
         }
         cust.monthStats[ymKey].total = Number(cust.monthStats[ymKey].total || 0) + Number(total || 0);
         cust.monthStats[ymKey].purchases = Number(cust.monthStats[ymKey].purchases || 0) + 1;
+        cust.monthStats[ymKey].points = Number(cust.monthStats[ymKey].points || 0) + Number(earnedPoints || 0);
 
         if (!cust.productStats || typeof cust.productStats !== 'object') {
           cust.productStats = {};

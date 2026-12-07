@@ -21,6 +21,34 @@
       } catch (e) {}
     }
 
+    /* ---------- Aviso al dueño si la app tiene un error ---------- */
+    const ERR_ALERT_KEY = 'paso_pos_err_alert_v1';
+    function reportAppError(message, source, line) {
+      try {
+        const text = String(message || '').slice(0, 220);
+        if (!text) return;
+        // Ruido conocido que no es un error de la app: extensiones, cortes de red, avisos del navegador.
+        if (/ResizeObserver loop|^Script error\.?$|Failed to fetch|NetworkError|Load failed|AbortError/i.test(text)) return;
+        if (source && !String(source).startsWith(location.origin)) return;
+        let st = {};
+        try { st = JSON.parse(localStorage.getItem(ERR_ALERT_KEY) || '{}') || {}; } catch (e) {}
+        const now = Date.now(), key = text.slice(0, 80);
+        st.keys = st.keys || {};
+        if (st.last && now - st.last < 10 * 60000) return;                 // como mucho 1 aviso cada 10 minutos
+        if (st.keys[key] && now - st.keys[key] < 6 * 3600000) return;      // el mismo error, 1 vez cada 6 horas
+        st.last = now; st.keys[key] = now;
+        try { localStorage.setItem(ERR_ALERT_KEY, JSON.stringify(st)); } catch (e) {}
+        const where = document.getElementById('mobileOwnerView')?.style.display === 'flex' ? 'celular (vista del dueño)' : 'caja';
+        const place = source ? '\n' + String(source).split('/').pop() + (line ? ':' + line : '') : '';
+        notifyOwner('⚠️ Error en la app (' + where + ')\n' + text + place + '\n' + new Date().toLocaleString('es-AR'));
+      } catch (e) {}
+    }
+    window.addEventListener('error', ev => reportAppError(ev.message, ev.filename, ev.lineno));
+    window.addEventListener('unhandledrejection', ev => {
+      const r = ev.reason;
+      reportAppError('Promesa rechazada: ' + ((r && (r.message || r)) || ''), '', '');
+    });
+
     /* ---------- Subida pendiente: se reintenta sola ---------- */
     const PENDING_PUSH_KEY = 'paso_pos_pending_push_v1';
     function markPendingPush(value) {
@@ -113,11 +141,31 @@
       Object.entries(learned).forEach(([c, n]) => learnDailyName(c, n));
       const cur = dailyStats[day];
       if (stats.n > 0 && (!cur || stats.n >= Number(cur.n || 0))) {
+        if (cur && cur.z) { stats.z = cur.z; stats.zu = cur.zu; }   // conserva los productos que estuvieron sin stock
         dailyStats[day] = stats;
         saveDailyDay(day);
         markDailyDirty(day);
       }
+      try { noteStockouts(); } catch (e) {}
     }
+
+    // Anota en el día de hoy los productos que están sin stock (para que la reposición no cuente esos días).
+    function noteStockouts() {
+      const out = products.filter(p => p && Number(p.stock || 0) <= 0).map(p => String(p.code));
+      if (!out.length) return;
+      const day = localDateStamp();
+      const st = dailyStats[day] || { n: 0, tk: 0, tot: 0, cash: 0, qr: 0, i: {}, u: Date.now() };
+      const z = new Set(st.z || []);
+      let added = false;
+      out.forEach(c => { if (!z.has(c)) { z.add(c); added = true; } });
+      if (!added) return;
+      st.z = Array.from(z); st.zu = Date.now();
+      dailyStats[day] = st;
+      saveDailyDay(day);
+      markDailyDirty(day);
+    }
+    setInterval(() => { try { noteStockouts(); } catch (e) {} }, 30 * 60000);
+    setTimeout(() => { try { noteStockouts(); } catch (e) {} }, 5000);
 
     // Al abrir: arma el historial con las ventas que ya existían en este equipo.
     function ensureDailyBackfill() {
@@ -163,11 +211,13 @@
           const r = await fetchT(fbRawUrl(DAILY_CLOUD_PATH + '/' + day), { cache: 'no-store' });
           if (!r.ok) throw new Error('HTTP ' + r.status);
           const remote = await r.json();
-          if (remote && Number(remote.n || 0) > Number(local.n || 0)) {
-            dailyStats[day] = remote; saveDailyDay(day);
-          } else {
+          let keep = (remote && Number(remote.n || 0) > Number(local.n || 0)) ? remote : local;
+          const zs = new Set([...((local && local.z) || []), ...((remote && remote.z) || [])]);
+          if (zs.size) keep = Object.assign({}, keep, { z: Array.from(zs), zu: Math.max(Number(local.zu || 0), Number((remote && remote.zu) || 0)) });
+          dailyStats[day] = keep; saveDailyDay(day);
+          if (!remote || JSON.stringify(remote) !== JSON.stringify(keep)) {
             const w = await fetchT(fbRawUrl(DAILY_CLOUD_PATH + '/' + day), {
-              method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(local)
+              method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(keep)
             });
             if (!w.ok) throw new Error('HTTP ' + w.status);
           }
@@ -220,7 +270,12 @@
           }
           if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !v || typeof v !== 'object') return;
           const loc = dailyStats[k];
-          if (!loc || Number(v.n || 0) > Number(loc.n || 0)) { dailyStats[k] = v; saveDailyDay(k); changed = true; }
+          const vn = Number(v.n || 0), ln = loc ? Number(loc.n || 0) : -1;
+          if (!loc || vn > ln || (vn === ln && Number(v.zu || 0) > Number(loc.zu || 0))) {
+            const zs = new Set([...(v.z || []), ...((loc && loc.z) || [])]);
+            dailyStats[k] = zs.size ? Object.assign({}, v, { z: Array.from(zs), zu: Math.max(Number(v.zu || 0), Number((loc && loc.zu) || 0)) }) : v;
+            saveDailyDay(k); changed = true;
+          }
         });
         if (changed) {
           saveData(DAILY_NAMES_KEY, dailyNames);
@@ -260,7 +315,7 @@
         const d = new Date(midnight.getFullYear(), midnight.getMonth(), midnight.getDate() - i);
         const key = localDateStamp(d);
         let st = dailyStats[key];
-        if (!st) { const c = computeDayFromSales(key); st = c.stats.n > 0 ? c.stats : null; }
+        if (!st || !(Number(st.n || 0) > 0)) { const c = computeDayFromSales(key); st = c.stats.n > 0 ? c.stats : null; }
         if (!st) continue;
         daysWithData++;
         if (i === 0) todayHasData = true;
@@ -280,6 +335,67 @@
         span = Math.max(1, Math.min(days, todayHasData ? sinceFirst + 1 : sinceFirst));
       }
       return { map, span, firstDay, daysWithData };
+    }
+
+    // Promedio de ventas por día de cada producto para la reposición:
+    // la última semana pesa el doble y no se cuentan los días en que el producto estuvo sin stock y sin ventas.
+    function restockRates(days) {
+      const today = new Date();
+      const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      const list = [];
+      let oldest = -1;
+      for (let i = 0; i < days; i++) {
+        const key = localDateStamp(new Date(midnight.getFullYear(), midnight.getMonth(), midnight.getDate() - i));
+        let st = dailyStats[key];
+        const z = (st && st.z) || [];
+        if (!st || !(Number(st.n || 0) > 0)) { const c = computeDayFromSales(key); st = c.stats.n > 0 ? c.stats : null; }
+        const has = Boolean(st && Number(st.n || 0) > 0);
+        if (has) oldest = i;
+        list.push({ i, items: (st && st.i) || {}, z: new Set(z), has });
+      }
+      const rates = Object.create(null);
+      if (oldest < 0) return rates;
+      // Hoy todavía no terminó: solo se usa si es el único día con datos.
+      const useToday = oldest === 0;
+      const sumW = Object.create(null), sumU = Object.create(null);
+      const codes = products.map(p => String(p.code));
+      list.forEach(({ i, items, z }) => {
+        if (i > oldest || (i === 0 && !useToday)) return;
+        const w = i <= 7 ? 2 : 1;
+        codes.forEach(code => {
+          const u = Math.max(0, Number((items[code] || [0])[0] || 0));
+          // Un día en que el producto estuvo sin stock y no se vendió nada no cuenta (no hubo qué vender).
+          // Si se vendió algo antes de agotarse, ese día sí cuenta.
+          if (z.has(code) && u === 0) return;
+          sumW[code] = (sumW[code] || 0) + w;
+          sumU[code] = (sumU[code] || 0) + w * u;
+        });
+      });
+      codes.forEach(c => { rates[c] = sumW[c] ? sumU[c] / sumW[c] : 0; });
+      return rates;
+    }
+
+    // Totales de un período sacados del historial diario (que guarda todo, no solo las últimas ventas).
+    function periodTotalsFromDaily(period) {
+      const now = new Date();
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      let keys = [];
+      if (period === 'week' || period === 'month') {
+        const first = period === 'week' ? new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6) : new Date(today.getFullYear(), today.getMonth(), 1);
+        for (let d = new Date(first); d <= today; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) keys.push(localDateStamp(d));
+      } else if (period === 'all') {
+        keys = Object.keys(dailyStats);
+        sales.forEach(s => { if (s && s.isoDate && s.entryType !== 'SHIFT_CLOSE') { const k = localDateStamp(s.isoDate); if (!keys.includes(k)) keys.push(k); } });
+      } else return null;
+      const out = { tot: 0, cash: 0, qr: 0, tk: 0, firstDay: null };
+      keys.forEach(k => {
+        let st = dailyStats[k];
+        if (!st) { const c = computeDayFromSales(k); st = c.stats.n > 0 ? c.stats : null; }
+        if (!st) return;
+        out.tot += Number(st.tot || 0); out.cash += Number(st.cash || 0); out.qr += Number(st.qr || 0); out.tk += Number(st.tk || 0);
+        if (!out.firstDay || k < out.firstDay) out.firstDay = k;
+      });
+      return out;
     }
 
     /* ---------- Frecuencia de visita de cada proveedor ---------- */
@@ -321,6 +437,8 @@
     /* ---------- Fondo de caja y cierre de turno ---------- */
     const SHIFT_FLOAT_KEY = 'paso_pos_shift_float_v1';
     function getShiftFloat() {
+      const last = typeof latestShiftClose === 'function' ? latestShiftClose() : null;
+      if (last && last.nextFloat !== undefined) return Math.max(0, Number(last.nextFloat) || 0);
       return Math.max(0, Number(localStorage.getItem(SHIFT_FLOAT_KEY) || 0) || 0);
     }
     function setShiftFloat(v) {
@@ -408,6 +526,7 @@
           if (c.monthStats && c.monthStats[ym]) {
             c.monthStats[ym].total = Math.max(0, Number(c.monthStats[ym].total || 0) - Number(orig.total || 0));
             c.monthStats[ym].purchases = Math.max(0, Number(c.monthStats[ym].purchases || 0) - 1);
+            c.monthStats[ym].points = Math.max(0, Number(c.monthStats[ym].points || 0) - Number(orig.pointsEarned || 0));
           }
           saveData(KEYS.CUSTOMERS, customers);
         }
@@ -468,6 +587,33 @@
           items.slice(0, 12).map(a => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #27272a;"><div style="min-width:0;"><span class="badge badge-low">${escapeHtml(REVIEW_KINDS[a.kind])}</span><div style="font-size:.8rem;margin-top:3px;">${escapeHtml(a.detail || '')}</div><div style="font-size:.7rem;color:#a1a1aa;">🕒 ${escapeHtml(a.timeStr || '')}</div></div>${Number(a.amount) ? `<strong style="white-space:nowrap;">${formatMoney(a.amount)}</strong>` : ''}</div>`).join('') + '</div>';
       }
       host.innerHTML = html || '<div class="mob-card" style="color:#34d399; text-align:center;">✓ Sin novedades para revisar hoy.</div>';
+    }
+
+    /* ---------- Cierre actual: efectivo esperado en caja del turno abierto ---------- */
+    function latestShiftClose() {
+      let best = null;
+      sales.forEach(s => { if (s && s.entryType === 'SHIFT_CLOSE' && (!best || Number(s.id || 0) > Number(best.id || 0))) best = s; });
+      return best;
+    }
+    // Resumen del turno abierto, con las mismas cuentas que usa el cierre de turno.
+    function computeOpenShift() {
+      const rows = filterSalesByPeriod('shift').filter(s => s && s.entryType !== 'SHIFT_CLOSE');
+      let cash = 0;
+      rows.forEach(s => {
+        if (s.paymentMethod === 'Efectivo') cash += Number(s.total || 0);
+        else if (s.paymentMethod === 'Mixto') cash += Number(s.cashAmount || 0);
+      });
+      const outs = getShiftCashOutflows().reduce((a, o) => a + Number(o.amount || 0), 0);
+      const fl = getShiftFloat();
+      return { floatAmount: fl, cash, outflows: outs, expected: fl + cash - outs };
+    }
+    function updateOpenShiftCard() {
+      const el = document.getElementById('statShiftCash');
+      if (!el) return;
+      const s = computeOpenShift();
+      el.textContent = formatMoney(s.expected);
+      const note = document.getElementById('statShiftCashNote');
+      if (note) note.textContent = 'Efectivo esperado en caja' + (s.floatAmount || s.outflows ? ` (fondo ${formatMoney(s.floatAmount)} + ventas ${formatMoney(s.cash)} − retiros ${formatMoney(s.outflows)})` : '');
     }
 
     // Al abrir: arma el historial con lo que ya hay en este equipo.

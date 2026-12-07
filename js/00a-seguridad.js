@@ -376,7 +376,10 @@
         pesosPerPoint: config.pesosPerPoint,
         waBusinessPhone: config.waBusinessPhone,
         waMinDelivery: config.waMinDelivery,
-        birthdayMinMonthlySpend: config.birthdayMinMonthlySpend
+        birthdayMinMonthlySpend: config.birthdayMinMonthlySpend,
+        supplierMsgTemplate: config.supplierMsgTemplate || '',
+        clubWelcomeTemplate: config.clubWelcomeTemplate || '',
+        clubWinners: Array.isArray(config.clubWinners) ? config.clubWinners : []
       };
     }
 

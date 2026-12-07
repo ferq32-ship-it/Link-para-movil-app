@@ -8,26 +8,8 @@
       if (barcodeInput) barcodeInput.focus();
     }
 
-    function renderQuickButtons() {
-      const grid = document.getElementById('quickButtonsGrid');
-      if (!grid) return;
-      grid.innerHTML = '';
-      products.slice(0, 8).forEach(p => {
-        const btn = document.createElement('button');
-        btn.className = 'quick-item-btn';
-        const effP = getEffectiveProductPrice(p);
-        const hasPromo = effP < Number(p.price);
-        btn.innerHTML = `
-          <span class="quick-item-name">${hasPromo ? '⏰ ' : ''}${escapeHtml(p.name)}</span>
-          <span class="quick-item-price" style="${hasPromo ? 'color:#38bdf8; font-weight:700;' : ''}">${formatMoney(effP)}</span>
-        `;
-        btn.onclick = () => {
-          addToCart(p.code);
-          focusScanner();
-        };
-        grid.appendChild(btn);
-      });
-    }
+    // Los botones rápidos de productos se quitaron de la caja (con el lector y el buscador alcanza).
+    function renderQuickButtons() {}
 
     function openQuickNewBarcodeModal(rawCode) {
       const clean = String(rawCode || '').trim();
@@ -358,6 +340,17 @@
           searchDropdown.style.display = 'none';
           searchActiveIndex = -1;
           if (!val) return;
+          // Atajo: "6*" + escanear (o "6*" y Enter) agrega 6 unidades del próximo producto.
+          const multMatch = val.match(/^(\d{1,3})\s*\*\s*(.*)$/);
+          if (multMatch) {
+            const multEl = document.getElementById('scanMultiplierInput');
+            if (multEl) { multEl.value = String(Math.max(1, Math.min(999, Number(multMatch[1]) || 1))); normalizeScanMultiplier(); }
+            const rest = multMatch[2].trim();
+            barcodeInput.value = rest;
+            if (!rest) { showToast('Próximo producto: x' + (multEl ? multEl.value : multMatch[1])); return; }
+            barcodeInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+            return;
+          }
           const exact = products.find(p => p.code.toLowerCase() === val.toLowerCase());
           if (exact) {
             addToCart(exact.code);

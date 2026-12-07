@@ -277,6 +277,7 @@
         document.getElementById('birthdayMinSpendInput').value = config.birthdayMinMonthlySpend !== undefined ? config.birthdayMinMonthlySpend : 30000;
       }
       document.getElementById('waBusinessPhoneInput').value = config.waBusinessPhone || '';
+      try { fillMessageTemplateInputs(); } catch (e) {}
       document.getElementById('waMinDeliveryInput').value = config.waMinDelivery || 10000;
       document.getElementById('mpAliasInput').value = config.mpAlias || '';
       if (document.getElementById('mpAutoEnabledInput')) {

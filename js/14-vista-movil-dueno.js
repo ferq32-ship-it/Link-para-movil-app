@@ -323,7 +323,7 @@
         renderMobileOrders();
         if (!phone) return;
       }
-      const message = `Te paso lo que necesito para el próximo pedido:\n\n${lines.join('\n')}\n\nMuchas gracias.`;
+      const message = supplierMessageFor(lines);
       window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, '_blank');
       registerOrderSent(supplier, orderRows);
     }

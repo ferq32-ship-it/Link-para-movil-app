@@ -29,14 +29,15 @@
     }
 
     function resetAllCustomerChances() {
-      if (!confirm('¿Reiniciar a 0 las chances de todos los clientes para empezar un nuevo sorteo mensual?')) return;
-      customers.forEach(c => { c.chances = 0; });
+      if (!confirm('¿Reiniciar las chances para el sorteo del nuevo mes? Cada socio arranca con 1 chance gratis.')) return;
+      const ymNow = localYM(new Date());
+      customers.forEach(c => { c.chances = 1; c.freeChanceYM = ymNow; });
       saveData(KEYS.CUSTOMERS, customers);
       pushToCloud();
       renderAdminCustomers();
       const resBox = document.getElementById('monthlyRaffleResultsBox');
       if (resBox) {
-        resBox.innerHTML = `<span style="color:#34d399;">✓ Chances reiniciadas a 0 para el próximo mes.</span>`;
+        resBox.innerHTML = `<span style="color:#34d399;">✓ Chances reiniciadas: cada socio arranca el mes con 1 chance gratis.</span>`;
       }
       showToast('✓ Chances de todos los clientes reiniciadas');
     }
@@ -172,6 +173,7 @@
       }
 
       lastDrawnRaffleWinners = winners;
+      try { recordRaffleWinners(winners); } catch (e) {}
       const medals = ['🥇 1.er Lugar', '🥈 2.do Lugar', '🥉 3.er Lugar'];
       const lockedWinners = [];
 
@@ -545,6 +547,7 @@
     function renderAdminCustomers() {
       renderWeeklyPointsRanking();
       renderMonthlyPointsRanking();
+      try { renderClubWinners(); } catch (e) {}
       renderUpcomingBirthdaysBox();
       const q = (document.getElementById('adminCustSearch')?.value || '').trim().toLowerCase();
       const countEl = document.getElementById('totalCustomersCount');

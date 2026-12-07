@@ -76,6 +76,8 @@
         status: 'sent',
         createdAt: now.toISOString(),
         dateStr: now.toLocaleDateString('es-AR'),
+        deliveryDate: localDateStamp(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)),
+        payCash: 0,
         items
       };
       purchaseOrders.unshift(order);
@@ -86,6 +88,30 @@
     }
 
     function ordersToReceive() { return purchaseOrders.filter(o => o && o.status === 'sent'); }
+    // Pedidos que vienen hoy (o ya deberían haber llegado).
+    function ordersDueToday() {
+      const today = localDateStamp();
+      return ordersToReceive().filter(o => !o.deliveryDate || o.deliveryDate <= today);
+    }
+    function deliveryLabel(o) {
+      if (!o.deliveryDate) return '';
+      const today = localDateStamp();
+      if (o.deliveryDate === today) return 'hoy';
+      if (o.deliveryDate < today) return 'tendría que haber venido el ' + o.deliveryDate.split('-').reverse().slice(0, 2).join('/');
+      const d = new Date(o.deliveryDate + 'T12:00:00');
+      return d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric' });
+    }
+    function cashInDrawerNow() {
+      try { return computeOpenShift().expected; } catch (e) { return null; }
+    }
+    function postponeDelivery(orderId) {
+      const o = purchaseOrders.find(x => String(x.id) === String(orderId));
+      if (!o || o.status !== 'sent') return;
+      const t = new Date();
+      o.deliveryDate = localDateStamp(new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1));
+      saveOrders(); renderOrdersEverywhere();
+      showToast('📅 ' + o.supplier + ' pasa para mañana');
+    }
     function ordersToApprove() { return purchaseOrders.filter(o => o && o.status === 'received'); }
 
     function updateOrdersBadge() {
@@ -93,6 +119,15 @@
       if (!btn) return;
       const n = ordersToReceive().length;
       btn.style.display = n > 0 ? '' : 'none';
+      const due = ordersDueToday();
+      if (due.length === 1) {
+        const o = due[0];
+        btn.innerHTML = '🚚 Hoy viene ' + escapeHtml(o.supplier) + (Number(o.payCash) > 0 ? ' · darle ' + formatMoney(o.payCash) : '');
+      } else if (due.length > 1) {
+        btn.innerHTML = '🚚 Hoy vienen ' + due.length + ' proveedores';
+      } else {
+        btn.innerHTML = '📦 Pedidos por recibir (<span id="ordersToReceiveCount">' + n + '</span>)';
+      }
       const c = document.getElementById('ordersToReceiveCount'); if (c) c.textContent = String(n);
     }
 
@@ -111,14 +146,22 @@
         <div style="background:#050505; border:1px solid #27272a; border-radius:12px; padding:12px; margin-bottom:12px;">
           <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:8px;">
             <strong style="color:#fbbf24; font-size:1.02rem;">🏭 ${escapeHtml(o.supplier)}</strong>
-            <span style="font-size:0.78rem; color:#a1a1aa;">Pedido del ${escapeHtml(o.dateStr || '')}</span>
+            <span style="font-size:0.78rem; color:#a1a1aa;">${o.deliveryDate ? 'Viene: ' + escapeHtml(deliveryLabel(o)) : 'Pedido del ' + escapeHtml(o.dateStr || '')}</span>
           </div>
+          ${Number(o.payCash) > 0 ? `<div style="background:rgba(251,191,36,0.08); border:1px solid rgba(251,191,36,0.35); border-radius:10px; padding:8px 10px; margin-bottom:8px;">
+            <div style="display:flex; justify-content:space-between; gap:8px; align-items:center;">
+              <div><div style="font-size:0.8rem; color:#fbbf24; font-weight:700;">💵 Darle en efectivo</div><div style="font-size:0.72rem; color:#a1a1aa;">En la caja hay ${cashInDrawerNow() === null ? '—' : formatMoney(cashInDrawerNow())}</div></div>
+              <input class="input-ctrl rcv-pay" type="number" min="0" step="100" inputmode="numeric" data-order="${escapeHtml(String(o.id))}" value="${Number(o.payCash)}" style="width:120px; text-align:right; font-weight:700;"/>
+            </div>
+            <div style="font-size:0.72rem; color:#a1a1aa; margin-top:4px;">Si no alcanza o necesitás dejar cambio, poné lo que le das. Se descuenta solo de la caja.</div>
+          </div>` : `<div style="font-size:0.76rem; color:#a1a1aa; margin-bottom:6px;">💳 No hay que darle efectivo (se le paga por transferencia).</div>`}
           ${(o.items || []).map(it => `
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-top:1px solid #27272a;">
               <div style="min-width:0;"><div style="font-weight:600;">${escapeHtml(it.name)}</div><div style="font-size:0.74rem; color:#a1a1aa;">Pedido: ${Number(it.qty)}</div></div>
               <input class="input-ctrl rcv-qty" type="number" min="0" step="1" inputmode="numeric" data-order="${escapeHtml(String(o.id))}" data-code="${escapeHtml(it.code)}" data-ordered="${Number(it.qty)}" value="${Number(it.qty)}" oninput="onReceiveInputChange('${escAttr(String(o.id))}')" style="width:84px; text-align:center; font-size:1.1rem;"/>
             </div>`).join('')}
-          <button class="btn btn-green btn-lg" id="rcvBtn_${escapeHtml(String(o.id))}" onclick="submitReception('${escAttr(String(o.id))}')" style="width:100%; margin-top:10px;">✓ Llegó todo bien</button>
+          ${(!o.deliveryDate || o.deliveryDate <= localDateStamp()) ? `<button class="btn" type="button" onclick="postponeDelivery('${escAttr(String(o.id))}')" style="width:100%; margin-top:8px;">📅 No vino: viene mañana</button>` : ''}
+          <button class="btn btn-green btn-lg" id="rcvBtn_${escAttr(String(o.id))}" onclick="submitReception('${escAttr(String(o.id))}')" style="width:100%; margin-top:10px;">✓ Llegó todo bien</button>
         </div>`).join('');
       const html = '<p style="font-size:0.84rem; color:#a1a1aa; margin-bottom:10px;">Contá lo que trae el proveedor. Si coincide, tocá "Llegó todo bien". Si hay diferencias, corregí las cantidades y enviá.</p>' + cards;
       if (document.getElementById('receiveOrdersModal')) setPasoModalBody('receiveOrdersModal', html);
@@ -146,12 +189,37 @@
         it.receivedQty = got;
         if (got !== Number(it.qty)) diffs.push(`• ${it.name}: pedido ${it.qty}, llegó ${got}`);
       });
+      // Plata entregada al proveedor: se descuenta sola de la caja como retiro.
+      const payInp = document.querySelector('.rcv-pay[data-order="' + String(orderId) + '"]');
+      const planned = Math.max(0, Number(o.payCash || 0));
+      const paid = payInp ? Math.max(0, Math.round(Number(payInp.value || 0))) : 0;
+      const cashNow = cashInDrawerNow();
+      if (paid > 0 && cashNow !== null && paid > cashNow) {
+        showToast('En la caja hay ' + formatMoney(cashNow) + ': no podés entregar ' + formatMoney(paid), true);
+        return;
+      }
+      if (paid > 0) {
+        const nowP = new Date();
+        cashOutflows.unshift({
+          id: generateUniqueNumericId(), isoDate: nowP.toISOString(), dateStr: nowP.toLocaleDateString('es-AR'),
+          timeStr: nowP.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }),
+          amount: paid, by: 'Caja (recepción)', reason: 'Pago a ' + o.supplier + ' (pedido)'
+        });
+        saveData(KEYS.CASHOUTS, cashOutflows);
+        recordAuditEvent('RETIRO_CAJA', 'Pago a ' + o.supplier + ' (pedido)', paid);
+        try { renderShiftCashOutList(); } catch (e) {}
+      }
+      o.paidCash = paid;
+      o.payShort = Math.max(0, planned - paid);
       o.status = 'received';
       o.receivedAt = new Date().toISOString();
       saveOrders();
-      const msg = diffs.length
+      if (paid > 0) diffs.push('💵 Se le pagó ' + formatMoney(paid) + ' en efectivo (descontado de la caja)');
+      if (o.payShort > 0) diffs.push('⚠️ Faltó pagar ' + formatMoney(o.payShort));
+      const onlyMoney = o.items.every(it => Number(it.receivedQty) === Number(it.qty));
+      const msg = (diffs.length && !onlyMoney)
         ? `📦 Recepción de ${o.supplier}: hay diferencias\n${diffs.join('\n')}\n\nEntrá a la Vista Dueño → Pedidos para revisarla y aceptarla.`
-        : `📦 Recepción de ${o.supplier}: llegó todo bien (${o.items.length} productos).\n\nEntrá a la Vista Dueño → Pedidos para aceptarla y sumar el stock.`;
+        : `📦 Recepción de ${o.supplier}: llegó todo bien (${o.items.length} productos).` + (diffs.length ? '\n' + diffs.join('\n') : '') + `\n\nEntrá a la Vista Dueño → Pedidos para aceptarla y sumar el stock.`;
       notifyOwner(msg);
       showToast(diffs.length ? '📨 Recepción enviada con diferencias' : '✓ Recepción enviada');
       renderOrdersEverywhere();
@@ -170,6 +238,8 @@
           <div style="background:#050505; border:1px solid #166534; border-radius:12px; padding:12px; margin-bottom:10px;">
             <strong style="color:#fbbf24;">🏭 ${escapeHtml(o.supplier)}</strong>
             <div style="font-size:0.74rem; color:#a1a1aa; margin-bottom:6px;">Pedido del ${escapeHtml(o.dateStr || '')} · lo cargó la caja</div>
+            ${Number(o.paidCash) > 0 ? `<div style="font-size:0.8rem; color:#d4d4d8; margin-bottom:4px;">💵 Se le pagó ${formatMoney(o.paidCash)} en efectivo (ya descontado de la caja)</div>` : ''}
+            ${Number(o.payShort) > 0 ? `<div style="font-size:0.84rem; color:#fbbf24; font-weight:700; margin-bottom:6px;">⚠️ Faltó pagar ${formatMoney(o.payShort)}</div>` : ''}
             ${(o.items || []).map(it => {
               const diff = Number(it.receivedQty) !== Number(it.qty);
               return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-top:1px solid #27272a;">
@@ -189,6 +259,12 @@
           <div style="background:#050505; border:1px solid #27272a; border-radius:12px; padding:12px; margin-bottom:10px;">
             <strong style="color:#fbbf24;">🏭 ${escapeHtml(o.supplier)}</strong>
             <div style="font-size:0.74rem; color:#a1a1aa; margin-bottom:6px;">Pedido del ${escapeHtml(o.dateStr || '')} · si el proveedor tiene menos, corregí la cantidad</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:6px;">
+              <label style="font-size:0.72rem; color:#a1a1aa;">Viene el día
+                <input class="input-ctrl ord-date" type="date" data-order="${escapeHtml(String(o.id))}" value="${escapeHtml(o.deliveryDate || '')}"/></label>
+              <label style="font-size:0.72rem; color:#a1a1aa;">Darle en efectivo ($0 = transferencia)
+                <input class="input-ctrl ord-pay" type="number" min="0" step="100" inputmode="numeric" data-order="${escapeHtml(String(o.id))}" value="${Number(o.payCash || 0)}"/></label>
+            </div>
             ${(o.items || []).map(it => `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-top:1px solid #27272a;">
               <div style="font-weight:600; min-width:0;">${escapeHtml(it.name)}</div>
               <input class="input-ctrl ord-qty" type="number" min="0" step="1" inputmode="numeric" data-order="${escapeHtml(String(o.id))}" data-code="${escapeHtml(it.code)}" value="${Number(it.qty)}" style="width:84px; text-align:center;"/>
@@ -228,6 +304,11 @@
         const inp = inputs.find(i => i.dataset.code === String(it.code));
         return { ...it, qty: inp ? Math.max(0, Math.floor(Number(inp.value || 0))) : it.qty };
       }).filter(it => it.qty > 0);
+      const root = (containerId && document.getElementById(containerId)) || document;
+      const dInp = Array.from(root.querySelectorAll('.ord-date')).find(i => i.dataset.order === String(orderId));
+      const pInp = Array.from(root.querySelectorAll('.ord-pay')).find(i => i.dataset.order === String(orderId));
+      if (dInp && /^\d{4}-\d{2}-\d{2}$/.test(dInp.value)) o.deliveryDate = dInp.value;
+      if (pInp) o.payCash = Math.max(0, Math.round(Number(pInp.value || 0)));
       if (!o.items.length) o.status = 'cancelled';
       saveOrders(); renderOrdersEverywhere();
       showToast(o.status === 'cancelled' ? 'Pedido cancelado (sin cantidades)' : '✓ Pedido actualizado');

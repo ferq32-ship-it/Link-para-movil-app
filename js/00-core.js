@@ -228,8 +228,14 @@
     let mobOnlyLowStock = false;
 
     // IDs únicos entre dispositivos: timestamp + sufijo aleatorio.
+    // Número único y siempre creciente en este equipo. Antes se podían repetir dos números
+    // generados en el mismo milisegundo (por ejemplo, los productos de una misma venta).
+    let lastGeneratedId = 0;
     function generateUniqueNumericId() {
-      return Date.now() * 1000 + Math.floor(Math.random() * 1000);
+      let id = Date.now() * 1000 + Math.floor(Math.random() * 1000);
+      if (id <= lastGeneratedId) id = lastGeneratedId + 1;
+      lastGeneratedId = id;
+      return id;
     }
 
     // Movimientos de inventario idempotentes: cada operación se aplica una sola vez en la nube.

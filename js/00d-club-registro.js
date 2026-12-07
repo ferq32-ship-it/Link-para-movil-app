@@ -5,6 +5,79 @@
        y vacía el buzón. Nunca se pisan los datos de un cliente que ya existe.
        ========================================================= */
     const CLUB_MAILBOX = '/club_signups';
+
+    /* ---------- Mensajes editables (proveedores y bienvenida del club) ---------- */
+    const DEFAULT_SUPPLIER_MSG = 'Hola, ¿cómo estás? Te paso la lista para el siguiente pedido:\n\n{lista}\n\nMuchas gracias, saludos.';
+    const DEFAULT_WELCOME_MSG = '¡Hola {nombre}! 👋 Gracias por sumarte al Club Paso. Guardá este número como *Paso Minimarket* para ver nuestras novedades y promociones en los estados de WhatsApp. ¡Te esperamos!';
+
+    function supplierMessageFor(lines) {
+      const list = Array.isArray(lines) ? lines.join('\n') : String(lines || '');
+      const tpl = String(config.supplierMsgTemplate || DEFAULT_SUPPLIER_MSG);
+      return tpl.includes('{lista}') ? tpl.split('{lista}').join(list) : tpl.trim() + '\n\n' + list;
+    }
+    function welcomeMessageFor(c) {
+      const first = String((c && c.name) || '').trim().split(/\s+/)[0] || '';
+      return String(config.clubWelcomeTemplate || DEFAULT_WELCOME_MSG).split('{nombre}').join(first);
+    }
+    function fillMessageTemplateInputs() {
+      const s = document.getElementById('supplierMsgInput'); if (s) s.value = config.supplierMsgTemplate || DEFAULT_SUPPLIER_MSG;
+      const w = document.getElementById('clubWelcomeInput'); if (w) w.value = config.clubWelcomeTemplate || DEFAULT_WELCOME_MSG;
+    }
+    function saveMessageTemplates() {
+      const s = String(document.getElementById('supplierMsgInput')?.value || '').trim();
+      const w = String(document.getElementById('clubWelcomeInput')?.value || '').trim();
+      config.supplierMsgTemplate = s || DEFAULT_SUPPLIER_MSG;
+      config.clubWelcomeTemplate = w || DEFAULT_WELCOME_MSG;
+      saveData(KEYS.CONFIG, config);
+      pushToCloud();
+      fillMessageTemplateInputs();
+      showToast('✓ Mensajes guardados' + (config.supplierMsgTemplate.includes('{lista}') ? '' : ' (la lista se agrega al final, porque no escribiste {lista})'));
+    }
+
+    /* ---------- Bienvenidas pendientes (las manda la cajera desde la compu) ---------- */
+    function pendingWelcomes() {
+      return customers.filter(c => c && c.welcomePending === true && c.phone);
+    }
+    function updateWelcomeBadge() {
+      const btn = document.getElementById('welcomePendingBtn');
+      if (!btn) return;
+      const n = pendingWelcomes().length;
+      btn.style.display = n ? '' : 'none';
+      const cnt = document.getElementById('welcomePendingCount'); if (cnt) cnt.textContent = String(n);
+    }
+    function openWelcomeModal() {
+      const list = pendingWelcomes();
+      const html = list.length ? `
+        <p style="font-size:.85rem;color:#a1a1aa;margin-bottom:12px;line-height:1.45;">Clientes que se anotaron al club y pidieron recibir novedades. Tocá <b>Enviar</b>: se abre WhatsApp Web con el mensaje listo, y ahí tocás enviar. Usá el WhatsApp del número del negocio.</p>
+        ${list.map(c => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #27272a;">
+          <div style="min-width:0;"><strong>${escapeHtml(c.name)}</strong><div style="font-size:.8rem;color:#a1a1aa;">${escapeHtml(c.phone)}</div></div>
+          <div style="display:flex;gap:6px;flex-shrink:0;">
+            <button class="btn btn-green" type="button" onclick="sendWelcome('${escAttr(String(c.dni))}')">💬 Enviar</button>
+            <button class="btn" type="button" onclick="skipWelcome('${escAttr(String(c.dni))}')" title="No mandar">Omitir</button>
+          </div></div>`).join('')}` : '<p style="color:#34d399;">✓ No hay bienvenidas pendientes.</p>';
+      openPasoModal('welcomeModal', '💬 Bienvenidas al Club Paso', html, 520);
+    }
+    function markWelcome(dni, sent) {
+      const c = customers.find(x => String(x.dni) === String(dni));
+      if (!c) return;
+      c.welcomePending = false;
+      if (sent) c.welcomeSentAt = new Date().toISOString(); else c.welcomeSkippedAt = new Date().toISOString();
+      saveData(KEYS.CUSTOMERS, customers);
+      pushToCloud();
+      updateWelcomeBadge();
+      if (pendingWelcomes().length) openWelcomeModal(); else closePasoModal('welcomeModal');
+    }
+    function sendWelcome(dni) {
+      const c = customers.find(x => String(x.dni) === String(dni));
+      if (!c) return;
+      const phone = formatWhatsappPhoneAr(c.phone);
+      if (!phone) { showToast('El teléfono de ' + c.name + ' no parece válido', true); return; }
+      window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(welcomeMessageFor(c)), '_blank');
+      markWelcome(dni, true);
+    }
+    function skipWelcome(dni) { markWelcome(dni, false); }
+    setInterval(updateWelcomeBadge, 3000);
+    setTimeout(updateWelcomeBadge, 1500);
     let clubSignupsBusy = false;
 
     function clubCleanName(s) {
@@ -27,6 +100,9 @@
         visits: 0,
         registeredViaQr: true,
         promoOptIn: rec.promo === true,
+        welcomePending: rec.promo === true,
+        chances: 1,
+        freeChanceYM: localYM(new Date()),
         consentAt: new Date(Number(rec.createdAt) > 0 ? Number(rec.createdAt) : Date.now()).toISOString(),
         createdAt: new Date().toISOString()
       };
@@ -34,7 +110,7 @@
 
     async function processClubSignups() {
       if (clubSignupsBusy) return 0;
-      if (!(config.firebaseUrl || '').trim() || navigator.onLine === false) return 0;
+      if (!(config.firebaseUrl || '').trim() || navigator.onLine === false || document.hidden) return 0;
       // Sin sesión del dueño no se puede leer el buzón (y está bien que sea así).
       if (!fbAuthConfigured() && !(config.firebaseSecret || '').trim()) return 0;
       clubSignupsBusy = true;
@@ -68,7 +144,8 @@
           try { refreshAllActiveViews(); } catch (e) {}
           showToast('🆕 ' + added.length + (added.length === 1 ? ' cliente nuevo' : ' clientes nuevos') + ' del Club Paso (por QR)');
           notifyOwner('🆕 ' + (added.length === 1 ? 'Nuevo cliente' : added.length + ' clientes nuevos') + ' del Club Paso (QR)\n' +
-            added.map(c => '• ' + c.name + ' · DNI ' + c.dni + ' · ' + c.phone + (c.promoOptIn ? ' · acepta promos' : '')).join('\n'));
+            added.map(c => '• ' + c.name + ' · DNI ' + c.dni + ' · ' + c.phone + (c.promoOptIn ? ' · acepta promos' : '')).join('\n') +
+            (added.some(c => c.promoOptIn) ? '\n\n💬 La bienvenida por WhatsApp queda lista para mandar desde la caja.' : ''));
         }
         return added.length;
       } catch (e) {
@@ -80,3 +157,74 @@
 
     setTimeout(processClubSignups, 8000);
     setInterval(processClubSignups, 20000);
+
+    /* ---------- Ganadores del Club (sorteo y premio de fidelidad) ---------- */
+    function clubWinnersList() { if (!Array.isArray(config.clubWinners)) config.clubWinners = []; return config.clubWinners; }
+    function saveClubWinners() { saveData(KEYS.CONFIG, config); pushToCloud(); try { renderClubWinners(); } catch (e) {} }
+    function prevYmOf(ym) { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 2, 1); return localYM(d); }
+    function recordRaffleWinners(winners) {
+      const list = clubWinnersList();
+      const now = new Date();
+      // Se agregan del 3.º al 1.º para que en la lista (la más nueva arriba) se vea 1.º, 2.º y 3.º.
+      (winners || []).map((w, idx) => ({ w, idx })).reverse().forEach(({ w, idx }) => {
+        const c = w.cust || w;
+        if (!c || !c.dni) return;
+        list.unshift({ id: String(generateUniqueNumericId()), kind: 'sorteo', ym: localYM(now), place: idx + 1, dni: String(c.dni), name: String(c.name || 'Cliente'),
+          label: 'Sorteo del ' + now.toLocaleDateString('es-AR'), prize: '', delivered: false, at: now.toISOString() });
+      });
+      saveClubWinners();
+    }
+    // Premio de fidelidad: el socio con más puntos del mes anterior, sin repetir al ganador del mes previo.
+    function pickLoyaltyWinner() {
+      const list = clubWinnersList();
+      const { prevYm } = getCurrentAndPrevYearMonth();
+      if (list.some(w => w.kind === 'fidelidad' && w.ym === prevYm)) { showToast('Ya elegiste el ganador de fidelidad de ' + formatMonthLabelEs(prevYm), true); return; }
+      const before = list.find(w => w.kind === 'fidelidad' && w.ym === prevYmOf(prevYm));
+      const ranked = computeRankingForYearMonth(prevYm);
+      const pick = ranked.find(r => !before || String(r.dni) !== String(before.dni));
+      if (!pick) { showToast('No hay socios con puntos en ' + formatMonthLabelEs(prevYm), true); return; }
+      list.unshift({ id: String(generateUniqueNumericId()), kind: 'fidelidad', ym: prevYm, place: 1, dni: String(pick.dni), name: pick.name,
+        label: 'Fidelidad ' + formatMonthLabelEs(prevYm) + ' · ' + pick.monthPoints + ' pts', prize: '', delivered: false, at: new Date().toISOString() });
+      saveClubWinners();
+      showToast('🏆 Ganador de fidelidad: ' + pick.name + (before && ranked[0] && String(ranked[0].dni) === String(before.dni) ? ' (el 1.º ya ganó el mes pasado)' : ''));
+    }
+    function setWinnerPrize(id, text) {
+      const w = clubWinnersList().find(x => x.id === String(id)); if (!w) return;
+      w.prize = String(text || '').slice(0, 120); saveClubWinners();
+    }
+    function toggleWinnerDelivered(id, on) {
+      const w = clubWinnersList().find(x => x.id === String(id)); if (!w) return;
+      w.delivered = Boolean(on); w.deliveredAt = on ? new Date().toISOString() : null; saveClubWinners();
+    }
+    function removeClubWinner(id) {
+      if (!confirm('¿Quitar este ganador del registro?')) return;
+      config.clubWinners = clubWinnersList().filter(x => x.id !== String(id)); saveClubWinners();
+    }
+    function renderClubWinners() {
+      const box = document.getElementById('clubWinnersBox');
+      if (!box) return;
+      const list = clubWinnersList().slice(0, 40);
+      const medal = p => p === 1 ? '🥇' : (p === 2 ? '🥈' : '🥉');
+      box.innerHTML = list.length ? list.map(w => `
+        <div style="display:flex; gap:8px; align-items:center; padding:7px 0; border-bottom:1px solid rgba(255,255,255,0.06); flex-wrap:wrap;">
+          <span style="font-size:1.1rem;">${w.kind === 'fidelidad' ? '🏆' : medal(w.place)}</span>
+          <div style="flex:1; min-width:150px;"><strong>${escapeHtml(w.name)}</strong><div style="font-size:0.74rem; color:#a1a1aa;">${escapeHtml(w.label || '')}${w.kind === 'sorteo' ? ' · ' + w.place + '.º puesto' : ''}</div></div>
+          <input class="input-ctrl" style="flex:1; min-width:140px; padding:6px 8px; font-size:0.8rem;" placeholder="Premio (ej. tabla de asado)" value="${escapeHtml(w.prize || '')}" onchange="setWinnerPrize('${escAttr(w.id)}', this.value)"/>
+          <label style="font-size:0.78rem; display:flex; align-items:center; gap:4px; white-space:nowrap;"><input type="checkbox" ${w.delivered ? 'checked' : ''} onchange="toggleWinnerDelivered('${escAttr(w.id)}', this.checked)"/> Entregado</label>
+          <button class="btn" style="padding:3px 8px; font-size:0.72rem;" onclick="removeClubWinner('${escAttr(w.id)}')" title="Quitar">✕</button>
+        </div>`).join('') : '<span style="color:#71717a; font-size:0.84rem;">Todavía no hay ganadores anotados. Se anotan solos al hacer el sorteo, o con el botón de fidelidad.</span>';
+    }
+
+    /* ---------- Chance gratis del mes ---------- */
+    // Se suma al reiniciar las chances después del sorteo. Si para el día 10 no se reinició, la caja la suma igual.
+    function grantMonthlyFreeChances(force) {
+      const now = new Date();
+      if (!force && (now.getDate() < 10 || config.ownerPhone)) return 0;
+      const ym = localYM(now);
+      let n = 0;
+      customers.forEach(c => { if (c && c.freeChanceYM !== ym) { c.chances = Number(c.chances || 0) + 1; c.freeChanceYM = ym; n++; } });
+      if (n) { saveData(KEYS.CUSTOMERS, customers); pushToCloud(); }
+      return n;
+    }
+    setInterval(() => { try { grantMonthlyFreeChances(false); } catch (e) {} }, 3600000);
+    setTimeout(() => { try { grantMonthlyFreeChances(false); } catch (e) {} }, 9000);

@@ -256,6 +256,8 @@
         birthday,
         points: 0,
         visits: 0,
+        chances: 1,
+        freeChanceYM: localYM(new Date()),
         createdAt: new Date().toISOString()
       };
       customers.unshift(newCust);

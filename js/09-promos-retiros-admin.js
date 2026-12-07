@@ -723,25 +723,15 @@
       return { currentYm, prevYm };
     }
 
+    // Puntos del mes de cada socio, desde su ficha (completo aunque el detalle de tickets se recorte).
     function computeRankingForYearMonth(ymStr) {
-      const map = {};
-      sales.forEach(s => {
-        if (s.entryType === 'SHIFT_CLOSE') return;
-        if (!s.customerDni || !s.isoDate) return;
-        if (localYM(s.isoDate) !== ymStr) return;
-        const pts = Number(s.pointsEarned || 0);
-        if (!map[s.customerDni]) {
-          map[s.customerDni] = {
-            dni: s.customerDni,
-            name: s.customerName || 'Cliente',
-            monthPoints: 0,
-            purchases: 0
-          };
-        }
-        map[s.customerDni].monthPoints += pts;
-        map[s.customerDni].purchases += 1;
-      });
-      return Object.values(map).sort((a, b) => b.monthPoints - a.monthPoints);
+      const rate = Number(config.pesosPerPoint || 100);
+      return customers.map(c => {
+        const ms = c && c.monthStats && c.monthStats[ymStr];
+        if (!ms) return null;
+        const pts = ms.points !== undefined ? Number(ms.points || 0) : (rate > 0 ? Math.floor(Number(ms.total || 0) / rate) : 0);
+        return { dni: c.dni, name: c.name || 'Cliente', monthPoints: pts, purchases: Number(ms.purchases || 0) };
+      }).filter(x => x && x.monthPoints > 0).sort((a, b) => b.monthPoints - a.monthPoints);
     }
 
     function selectRankingMonthMode(mode) {

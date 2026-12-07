@@ -57,12 +57,29 @@
         resetSeen: s.resetSeen || '',
         cutoffSeen: Number(s.cutoffSeen || 0),
         stockFullAt: Number(s.stockFullAt || 0),
+        appliedFloor: Number(s.appliedFloor || 0),
         sent: Object.fromEntries(SYNC_LISTS.map(k => [k, Array.isArray(sent[k]) ? sent[k] : []]))
       };
     })();
+    // Cuántos ids se recuerdan por lista. Para el stock tiene que ser MÁS que los movimientos que se
+    // guardan en el equipo (10.000): si no, al recargar, movimientos ya subidos parecerían nuevos.
+    const SENT_CAP = { sales: 6000, cashOutflows: 6000, auditLogs: 6000, stockMovements: 15000, applied: 15000 };
+    // Resguardo: ningún movimiento más viejo que el más viejo recordado como aplicado puede estar pendiente.
+    if (!syncState.appliedFloor && syncState.sent.applied.length >= 6000) {
+      syncState.appliedFloor = Math.min(...syncState.sent.applied.map(Number).filter(Number.isFinite));
+    }
     const sentSets = Object.fromEntries(SYNC_LISTS.map(k => [k, new Set(syncState.sent[k])]));
     function persistSyncState() {
-      SYNC_LISTS.forEach(k => { syncState.sent[k] = Array.from(sentSets[k]).slice(-6000); });
+      SYNC_LISTS.forEach(k => {
+        const all = Array.from(sentSets[k]);
+        const cap = SENT_CAP[k] || 6000;
+        if (k === 'applied' && all.length > cap) {
+          const kept = all.slice(-cap);
+          const floor = Math.min(...kept.map(Number).filter(Number.isFinite));
+          if (Number.isFinite(floor)) syncState.appliedFloor = Math.max(Number(syncState.appliedFloor || 0), floor);
+        }
+        syncState.sent[k] = all.slice(-cap);
+      });
       saveData(SYNC_STATE_KEY, syncState);
     }
     // Marca una venta (u otro registro) como modificada para que se vuelva a subir.
@@ -147,6 +164,7 @@
       const m = {};
       stockMovements.forEach(mv => {
         if (!mv || mv.id == null || sentSets.applied.has(String(mv.id))) return;
+        if (syncState.appliedFloor && Number(mv.id) < syncState.appliedFloor) return;   // ya aplicado hace tiempo
         (m[mv.code] || (m[mv.code] = [])).push(mv);
       });
       return m;
@@ -195,11 +213,14 @@
         } else { perCode.push({ code, key, p, list, isUninit }); }
       });
       await runLimited(perCode, 6, async ({ code, key, p, list, isUninit }) => {
+        // Ventas que entraron mientras se esperaba a la nube: no están en "list" y siguen pendientes.
+        const listIds = new Set(list.map(m => String(m.id)));
+        const lateDelta = () => sumDelta((pendingStockByCode()[code] || []).filter(m => !listIds.has(String(m.id))));
         for (let attempt = 0; attempt < 8; attempt++) {
           const r = await fbJson('GET', '/stock/' + key, undefined, { etag: true });
           if (!r.ok) throw httpError(r);
           if (r.json === null) {
-            const v0 = p ? Math.max(0, Number(p.stock || 0)) : Math.max(0, sumDelta(list));
+            const v0 = p ? Math.max(0, Number(p.stock || 0) - lateDelta()) : Math.max(0, sumDelta(list));
             const w = await fbJson('PUT', '/stock/' + key, { v: v0, a: list.map(m => String(m.id)).slice(-8) }, { ifMatch: r.etag || 'null_etag' });
             if (w.status === 412) continue;
             if (!w.ok) throw httpError(w);
@@ -221,7 +242,7 @@
           }
           list.forEach(m => sentSets.applied.add(String(m.id)));
           syncState.stockBase[key] = v;
-          if (isUninit && p) p.stock = Math.max(0, v);
+          if (isUninit && p) p.stock = Math.max(0, v + lateDelta());
           return;
         }
         throw new Error('Stock: demasiados cambios simultáneos');
@@ -276,8 +297,21 @@
     }
 
     let pushInFlight = false, pushQueued = false, pushStartedAt = 0;
+    // Candado: la subida y la bajada nunca corren a la vez. Si se cruzan, una puede pisar
+    // la cuenta de stock de la otra. Cada pedido a la nube ya tiene un límite de 15 s, y el
+    // candado se libera solo al minuto como resguardo extra.
+    let syncChain = Promise.resolve();
+    function withSyncLock(fn) {
+      const run = syncChain.then(() => Promise.race([
+        Promise.resolve().then(fn),
+        new Promise(res => setTimeout(() => res('timeout'), 60000))
+      ]));
+      syncChain = run.catch(() => {});
+      return run;
+    }
+
     // Sube los cambios. Si no hay internet queda "pendiente" y se reintenta sola.
-    async function pushToCloud() {
+    async function pushToCloud(insideLock = false) {
       if (!(config.firebaseUrl || '').trim()) { updateSyncBadges('local', '💻 Modo Local'); return; }
       markPendingPush(true);
       if (pushInFlight && Date.now() - pushStartedAt < 60000) { pushQueued = true; return; }
@@ -287,7 +321,7 @@
         do {
           pushQueued = false;
           try { await flushDailyToCloud(); } catch (e) {}
-          const r = await pushToCloudNow();
+          const r = await pushToCloudNow(insideLock);
           if (r === 'skip') { ok = false; break; }
           ok = (r === true);
         } while (pushQueued && ok);
@@ -295,7 +329,11 @@
       } finally { pushInFlight = false; }
     }
 
-    async function pushToCloudNow() {
+    function pushToCloudNow(insideLock = false) {
+      return insideLock ? pushToCloudNowInner() : withSyncLock(pushToCloudNowInner);
+    }
+
+    async function pushToCloudNowInner() {
       if (maintenanceResetInProgress) return 'skip';
       if (!(config.firebaseUrl || '').trim()) return 'skip';
       try {
@@ -338,6 +376,7 @@
           newSnap[name] = cur;
         }
         const collected = {};
+        let heldMovements = false;
         APPEND_NAMES.forEach(name => {
           const list = name === 'sales' ? sales : (name === 'cashOutflows' ? cashOutflows : (name === 'auditLogs' ? auditLogs : stockMovements));
           const ids = [];
@@ -345,6 +384,10 @@
             if (!x || x.id == null) return;
             const id = String(x.id);
             if (sentSets[name].has(id)) return;
+            // Un movimiento de stock se sube recién cuando su descuento ya está aplicado en la nube.
+            // Si se subiera antes (por ejemplo, una venta que entró mientras se subía otra cosa),
+            // al bajarlo se daría por aplicado y ese descuento se perdería.
+            if (name === 'stockMovements' && !sentSets.applied.has(id)) { heldMovements = true; return; }
             batch[name + '/' + fbKey(id)] = { ...cloudClone(x), _u: TS };
             ids.push(id);
           });
@@ -366,6 +409,7 @@
         APPEND_NAMES.forEach(name => { collected[name].forEach(id => sentSets[name].add(id)); });
         syncState.cutoffSeen = Math.max(syncState.cutoffSeen, shiftCutoffId);
         persistSyncState();
+        if (heldMovements) pushQueued = true;   // quedan descuentos por aplicar: otra vuelta enseguida
         updateSyncBadges('online', '☁️ Nube Conectada');
         return true;
       } catch (e) {
@@ -445,6 +489,9 @@
       if (s.waBusinessPhone !== undefined) config.waBusinessPhone = s.waBusinessPhone;
       if (s.waMinDelivery) config.waMinDelivery = Number(s.waMinDelivery);
       if (s.birthdayMinMonthlySpend !== undefined) config.birthdayMinMonthlySpend = Number(s.birthdayMinMonthlySpend);
+      if (typeof s.supplierMsgTemplate === 'string' && s.supplierMsgTemplate) config.supplierMsgTemplate = s.supplierMsgTemplate;
+      if (typeof s.clubWelcomeTemplate === 'string' && s.clubWelcomeTemplate) config.clubWelcomeTemplate = s.clubWelcomeTemplate;
+      if (s.clubWinners && typeof s.clubWinners === 'object') config.clubWinners = Array.isArray(s.clubWinners) ? s.clubWinners.filter(Boolean) : Object.values(s.clubWinners).filter(Boolean);
       saveData(KEYS.CONFIG, config);
       snapOf('shared').cfg = hashStr(stableStr(cloudClone(buildSharedConfig())));
       ctx.changed.shared = true;
@@ -476,7 +523,15 @@
         }
         ctx.changed[name] = true;
       });
-      const merged = Array.from(byId.values()).sort((a, b) => Number(b.id || 0) - Number(a.id || 0)).slice(0, limit);
+      let merged = Array.from(byId.values()).sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+      if (name === 'sales') {
+        // El detalle guarda las últimas ventas, pero los cierres de turno se conservan aparte (hasta 400, más de un año).
+        const closes = merged.filter(s => s && s.entryType === 'SHIFT_CLOSE').slice(0, 400);
+        const rest = merged.filter(s => !s || s.entryType !== 'SHIFT_CLOSE').slice(0, limit);
+        merged = rest.concat(closes).sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+      } else {
+        merged = merged.slice(0, limit);
+      }
       if (name === 'sales') sales = merged;
       else if (name === 'cashOutflows') cashOutflows = merged;
       else if (name === 'auditLogs') auditLogs = merged;
@@ -487,6 +542,7 @@
     function resetSyncBookkeeping(stamp) {
       ['sales', 'cashOutflows', 'auditLogs', 'stockMovements'].forEach(n => { syncState.cursors[n] = 0; sentSets[n].clear(); });
       sentSets.applied.clear();
+      syncState.appliedFloor = 0;
       syncState.cursors.customers = 0; syncState.cursors.redemptions = 0; syncState.cursors.orders = 0; syncState.cursors.batches = 0;
       syncState.snap.customers = {}; syncState.snap.redemptions = {}; syncState.snap.orders = {}; syncState.snap.batches = {};
       syncState.cutoffSeen = 0;
@@ -530,7 +586,19 @@
     }
 
     let pullInFlight = false, pullStartedAt = 0;
-    async function pullFromCloud(forceShowToast = false) {
+    // Como mucho una bajada esperando turno; si se pidió "Sincronizar Ahora", esa espera se marca como forzada.
+    let pullWaiting = false, pullWaitingForce = false;
+    function pullFromCloud(forceShowToast = false) {
+      if (pullWaiting) { if (forceShowToast) pullWaitingForce = true; return Promise.resolve(); }
+      pullWaiting = true; pullWaitingForce = Boolean(forceShowToast);
+      return withSyncLock(() => {
+        const force = pullWaitingForce;
+        pullWaiting = false; pullWaitingForce = false;
+        return pullFromCloudInner(force);
+      });
+    }
+
+    async function pullFromCloudInner(forceShowToast = false) {
       if (maintenanceResetInProgress) return;
       if (pullInFlight && Date.now() - pullStartedAt < 45000) return;
       const base = (config.firebaseUrl || '').trim();
@@ -549,7 +617,7 @@
         const meta = mr.json;
         if (meta === null) {
           // La nube está vacía: si este equipo tiene datos propios, los siembra.
-          if (hasMeaningfulLocalData()) await pushToCloud();
+          if (hasMeaningfulLocalData()) await pushToCloud(true);
           updateSyncBadges('online', '☁️ Nube Conectada');
           if (forceShowToast) showToast('☁️ Base en la nube inicializada');
           return;
@@ -645,11 +713,17 @@
       }
     }
 
+    // Cada 5 s se fija si hubo cambios. Con la app en segundo plano (pantalla apagada o
+    // pestaña oculta) no consulta, y al volver se pone al día al instante.
     setInterval(() => {
+      if (document.hidden) return;
       if (getFirebaseEndpoint()) {
         pullFromCloud(false);
       }
     }, 5000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && getFirebaseEndpoint()) pullFromCloud(false);
+    });
     // Los navegadores del celular frenan los temporizadores en segundo plano: se actualiza apenas se vuelve a la app o vuelve internet.
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && getFirebaseEndpoint()) pullFromCloud(false);

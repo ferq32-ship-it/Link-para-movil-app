@@ -472,7 +472,7 @@
 
     function getCustomerStatsAndTop3(dni) {
       const custObj = customers.find(x => String(x.dni) === String(dni));
-      const custSales = sales.filter(s => s.entryType !== 'SHIFT_CLOSE' && String(s.customerDni) === String(dni));
+      const custSales = sales.filter(s => !s.entryType && String(s.customerDni) === String(dni));
 
       const monthTotals = {};
       const monthCounts = {};
@@ -535,8 +535,9 @@
       const currentMonthSpend = monthTotals[nowYm] || 0;
 
       const top3 = Object.values(itemMap)
+        .filter(x => Number(x.qty || 0) > 0)
         .sort((a, b) => b.qty - a.qty || b.times - a.times)
-        .slice(0, 3);
+        .slice(0, 5);
 
       return {
         totalSpent,
@@ -585,6 +586,10 @@
         `).join('');
 
       let bdayActionHtml = '';
+      let giftDoneHtml = '';
+      if (Number(cust.bdayGiftYear || 0) === new Date().getFullYear() && cust.bdayGiftProduct) {
+        giftDoneHtml = `<div style="margin-top:10px; padding:8px 10px; border-radius:10px; background:rgba(57,255,20,0.12); border:1px solid rgba(57,255,20,0.5); font-size:0.82rem;">🎁 Regalo de cumpleaños ${new Date().getFullYear()}: <strong>${escapeHtml(cust.bdayGiftProduct)}</strong></div>`;
+      }
       if (cust.birthday) {
         if (qualifiesBirthday && waDigits) {
           bdayActionHtml = `
@@ -638,7 +643,7 @@
         </div>
 
         <div style="background:#050505; border:1px solid #27272a; border-radius:12px; padding:14px; margin-bottom:12px;">
-          <strong style="font-size:0.88rem; color:#fbbf24; display:block; margin-bottom:8px;">🛒 Top 3 · Lo que más lleva este cliente</strong>
+          <strong style="font-size:0.88rem; color:#fbbf24; display:block; margin-bottom:8px;">🛒 Top 5 · Lo que más lleva este cliente</strong>
           ${top3Html}
         </div>
 
@@ -659,7 +664,7 @@
               </div>`
           }
         </div>
-        ${bdayActionHtml}
+        ${bdayActionHtml}${giftDoneHtml}
       `;
 
       document.getElementById('customerProfileModal').classList.add('open');
@@ -672,7 +677,7 @@
       const map = {};
 
       sales.forEach(s => {
-        if (s.entryType === 'SHIFT_CLOSE') return;
+        if (s.entryType) return;
         if (!s.customerDni || !s.isoDate) return;
         if (new Date(s.isoDate).getTime() < cutoff) return;
         const pts = Number(s.pointsEarned || 0);

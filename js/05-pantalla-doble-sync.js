@@ -12,6 +12,7 @@
         qrActive,
         qrDisplayAmount,
         mpQrPayload: activeMpQrPayload,
+        mpPending,
         customerInfo: cust ? {
           name: cust.name,
           dni: cust.dni,
@@ -151,65 +152,44 @@
       `).join('');
     }
 
-    function renderQrInto(containerEl, textOrImage) {
+    // ¿Es el texto de un QR de Mercado Pago (con el monto adentro)?
+    function isMpQrPayload(t) {
+      return typeof t === 'string' && /^000201/.test(t);
+    }
+
+    // Dibuja el QR: el de Mercado Pago con el monto (real), o si no hay, la foto del QR fijo del local.
+    // Nunca dibuja un QR "de mentira": si no hay nada configurado, lo dice.
+    function renderQrInto(containerEl, payload) {
+      if (!containerEl) return;
       containerEl.innerHTML = '';
+      if (isMpQrPayload(payload)) {
+        try {
+          containerEl.appendChild(PasoQR.toCanvas(payload, 360));
+          return;
+        } catch (e) { console.error('QR:', e); }
+      }
+      if (payload === 'loading') {
+        const d = document.createElement('div');
+        d.className = 'qr-missing';
+        d.textContent = '⏳ Generando QR con el monto...';
+        containerEl.appendChild(d);
+        return;
+      }
       if (config.mpQrImage) {
         const img = document.createElement('img');
         img.src = config.mpQrImage;
         img.alt = 'QR Mercado Pago';
         containerEl.appendChild(img);
-        return;
+      } else {
+        const d = document.createElement('div');
+        d.className = 'qr-missing';
+        d.textContent = 'No hay QR cargado. Subí la foto de tu QR de Mercado Pago en Ajustes.';
+        containerEl.appendChild(d);
       }
-      const canvas = document.createElement('canvas');
-      canvas.width = 215;
-      canvas.height = 215;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, 0, 215, 215);
-      ctx.fillStyle = '#050505';
-
-      const size = 25;
-      const cell = Math.floor(180 / size);
-      const offset = 17;
-
-      function drawFinder(r, c) {
-        ctx.fillRect(offset + c * cell, offset + r * cell, 7 * cell, 7 * cell);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(offset + (c + 1) * cell, offset + (r + 1) * cell, 5 * cell, 5 * cell);
-        ctx.fillStyle = '#050505';
-        ctx.fillRect(offset + (c + 2) * cell, offset + (r + 2) * cell, 3 * cell, 3 * cell);
+      if ((config.mpAlias || '').trim()) {
+        const a = document.createElement('div');
+        a.className = 'qr-alias';
+        a.textContent = 'Alias: ' + config.mpAlias.trim();
+        containerEl.appendChild(a);
       }
-
-      drawFinder(0, 0);
-      drawFinder(0, size - 7);
-      drawFinder(size - 7, 0);
-
-      let hash = 0;
-      const seedStr = String(textOrImage || 'paso.minimarket.mp');
-      for (let i = 0; i < seedStr.length; i++) {
-        hash = ((hash << 5) - hash) + seedStr.charCodeAt(i);
-        hash |= 0;
-      }
-
-      for (let r = 0; r < size; r++) {
-        for (let c = 0; c < size; c++) {
-          const inTL = r < 8 && c < 8;
-          const inTR = r < 8 && c >= size - 8;
-          const inBL = r >= size - 8 && c < 8;
-          if (inTL || inTR || inBL) continue;
-          const v = Math.abs(Math.sin((r * 31 + c * 17 + hash) * 0.73));
-          if (v > 0.48) {
-            ctx.fillRect(offset + c * cell, offset + r * cell, cell - 1, cell - 1);
-          }
-        }
-      }
-
-      containerEl.appendChild(canvas);
-      const caption = document.createElement('div');
-      caption.style.fontSize = '0.76rem';
-      caption.style.fontWeight = '700';
-      caption.style.marginTop = '5px';
-      caption.style.color = '#050505';
-      caption.textContent = 'Alias: ' + (config.mpAlias || 'paso.minimarket.mp');
-      containerEl.appendChild(caption);
     }

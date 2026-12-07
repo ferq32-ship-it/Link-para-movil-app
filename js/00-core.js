@@ -98,7 +98,7 @@
       waMinDelivery: 10000,
       birthdayMinMonthlySpend: 30000,
       chanceStepPesos: 10000,
-      mpAutoBridgeUrl: 'http://127.0.0.1:3080',
+      mpFnUrl: '',
       mpAutoEnabled: false
     };
 

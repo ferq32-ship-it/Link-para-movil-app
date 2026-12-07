@@ -42,17 +42,202 @@
       inp.focus();
     }
 
+    /* ---------- Cobro con QR de Mercado Pago (función de Firebase) ----------
+       La caja le pide a la función que arme el cobro con el monto exacto.
+       Mercado Pago devuelve el QR, el cliente lo escanea y la caja se entera sola
+       cuando el pago se acredita. Si la función no responde, se usa el QR fijo. */
+    const MP_FN_DEFAULT_URL = 'https://us-central1-pasominimarket.cloudfunctions.net/mp';
     let mpPollTimer = null;
-    let activeMpExternalRef = null;
-    let activeMpQrPayload = null;
+    let activeMpOrder = null;      // { id, amount, kind: 'qr' | 'mixed', cashAmount, ref }
+    let activeMpQrPayload = null;  // texto del QR de Mercado Pago (para la segunda pantalla)
+    let mpPending = false;         // se está generando el QR
+    let mpSeq = 0;                 // para descartar respuestas viejas
+    let mpBusy = false;
+    let mpCancelling = false;
+
+    // La versión vieja usaba un "puente local" que nunca se instaló: se apaga hasta preparar la función.
+    if (config && Object.prototype.hasOwnProperty.call(config, 'mpAutoBridgeUrl')) {
+      delete config.mpAutoBridgeUrl;
+      config.mpAutoEnabled = false;
+      saveData(KEYS.CONFIG, config);
+    }
+
+    function mpFnUrl() {
+      let u = (config.mpFnUrl || '').trim();
+      if (!/^https:\/\//i.test(u)) u = MP_FN_DEFAULT_URL;
+      return u.replace(/\/+$/, '');
+    }
+
+    async function mpFn(accion, data = {}, ms = 20000) {
+      let token = '';
+      try { token = await fbEnsureToken(); } catch (e) {}
+      if (!token) throw new Error('La caja no tiene la sesión segura de Firebase (Ajustes → Nube).');
+      let res;
+      try {
+        res = await fetchT(mpFnUrl(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ ...data, accion })
+        }, ms);
+      } catch (e) {
+        throw new Error('Sin conexión con Mercado Pago.');
+      }
+      const out = await res.json().catch(() => null);
+      if (!res.ok || !out || !out.ok) {
+        const err = new Error((out && out.error) || ('Error ' + res.status));
+        err.status = res.status;
+        throw err;
+      }
+      return out;
+    }
+
+    function mpEls(kind) {
+      return kind === 'mixed'
+        ? { box: document.getElementById('mixedQrContainer'), status: document.getElementById('mixedMpStatus') }
+        : { box: document.getElementById('cashierQrContainer'), status: document.getElementById('qrAutoStatusText') };
+    }
+
+    function setMpStatus(kind, text, cls = '') {
+      const el = mpEls(kind).status;
+      if (!el) return;
+      el.className = 'mp-status' + (cls ? ' ' + cls : '');
+      el.textContent = text;
+    }
+
+    function showMpRetry(kind, show) {
+      const btn = document.getElementById(kind === 'mixed' ? 'mixedMpBtn' : 'qrRetryBtn');
+      if (btn) btn.style.display = show ? '' : 'none';
+    }
 
     function stopMpPolling() {
       if (mpPollTimer) {
         clearInterval(mpPollTimer);
         mpPollTimer = null;
       }
-      activeMpExternalRef = null;
+      mpSeq++;
+      activeMpOrder = null;
       activeMpQrPayload = null;
+      mpPending = false;
+    }
+
+    // Muestra el QR fijo del local (plan B): el cliente escribe el monto y la cajera confirma a mano.
+    function showStaticQr(kind, text, cls) {
+      activeMpQrPayload = null;
+      mpPending = false;
+      renderQrInto(mpEls(kind).box, null);
+      setMpStatus(kind, text, cls);
+      broadcastState('QR_SHOW');
+    }
+
+    async function startMpOrder(kind, qrAmount, cashAmount) {
+      stopMpPolling();
+      const seq = mpSeq;
+      const { box } = mpEls(kind);
+      mpPending = true;
+      qrActive = true;
+      qrDisplayAmount = qrAmount;
+      showMpRetry(kind, false);
+      renderQrInto(box, 'loading');
+      setMpStatus(kind, 'Generando el cobro en Mercado Pago...');
+      broadcastState('QR_SHOW');
+      try {
+        const r = await mpFn('crear', { amount: qrAmount, ref: 'PASO-' + Date.now() });
+        if (seq !== mpSeq || !qrActive) {
+          // La cajera cerró antes de que llegara el QR: se cancela para que no quede abierto.
+          mpFn('cancelar', { orderId: r.orderId }).catch(() => {});
+          return;
+        }
+        activeMpOrder = { id: r.orderId, amount: Number(r.amount), kind, cashAmount: Number(cashAmount || 0), ref: r.ref };
+        activeMpQrPayload = r.qrData;
+        mpPending = false;
+        renderQrInto(box, r.qrData);
+        setMpStatus(kind, '⏳ Esperando que el cliente pague... Se confirma solo.');
+        broadcastState('QR_SHOW');
+        if (r.previousPaid) warnPreviousPaid(r.previousPaid);
+        mpPollTimer = setInterval(checkMpOrderOnce, 2500);
+      } catch (e) {
+        if (seq !== mpSeq) return;
+        showStaticQr(kind, '⚠️ ' + e.message + ' Cobrá con el QR fijo y confirmá a mano.', 'warn');
+        showMpRetry(kind, true);
+      }
+    }
+
+    // Un QR anterior que se cerró sin venta se terminó pagando: hay que avisar.
+    function warnPreviousPaid(prev) {
+      const msg = '⚠️ Mercado Pago: se acreditó un cobro anterior de ' + formatMoney(prev.amount) + ' que no quedó registrado como venta. Revisalo.';
+      showToast(msg, true);
+      notifyOwner(msg);
+      try { recordAuditEvent('MP_PAGO_SIN_VENTA', 'Cobro QR anterior acreditado sin venta', prev.amount); } catch (e) {}
+    }
+
+    async function checkMpOrderOnce() {
+      const ord = activeMpOrder;
+      if (!ord || mpBusy || mpCancelling) return;
+      mpBusy = true;
+      try {
+        const s = await mpFn('consultar', { orderId: ord.id }, 12000);
+        if (activeMpOrder !== ord || mpCancelling) return;
+        if (s.paid) onMpPaid(ord, s);
+        else if (s.closed) onMpClosed(ord);
+        else setMpStatus(ord.kind, '⏳ Esperando que el cliente pague... Se confirma solo.');
+      } catch (e) {
+        if (activeMpOrder === ord) setMpStatus(ord.kind, '📶 Sin respuesta de Mercado Pago, reintentando...', 'warn');
+      } finally {
+        mpBusy = false;
+      }
+    }
+
+    function onMpPaid(ord, s) {
+      stopMpPolling();
+      const paidAmt = Number(s.paidAmount || s.amount || ord.amount);
+      const info = { mpOrderId: ord.id, mpPaymentId: s.paymentId || '' };
+      showToast('✓ Pago acreditado en Mercado Pago');
+      if (Math.abs(paidAmt - ord.amount) > 0.01) {
+        notifyOwner('⚠️ Mercado Pago acreditó ' + formatMoney(paidAmt) + ' en un cobro de ' + formatMoney(ord.amount) + '. Revisalo.');
+      }
+      if (ord.kind === 'mixed') finalizeSale('Mixto', { cashAmount: ord.cashAmount, qrAmount: ord.amount }, info);
+      else finalizeSale('Transferencia / QR', null, info);
+    }
+
+    function onMpClosed(ord) {
+      stopMpPolling();
+      const { box } = mpEls(ord.kind);
+      box.innerHTML = '<div class="qr-missing">El QR venció o se canceló. Tocá para generar uno nuevo.</div>';
+      setMpStatus(ord.kind, '⌛ El QR venció sin pago.', 'err');
+      if (ord.kind === 'mixed') setMixedInputsLocked(false);
+      showMpRetry(ord.kind, true);
+      broadcastState('QR_SHOW');
+    }
+
+    // Cierra la ventana del QR. Si había un cobro abierto, lo cancela en Mercado Pago.
+    // Si justo el cliente ya había pagado, registra la venta en vez de cerrar.
+    async function closeMpView(kind) {
+      if (mpCancelling) return;
+      const ord = activeMpOrder;
+      if (ord) {
+        mpCancelling = true;
+        if (mpPollTimer) { clearInterval(mpPollTimer); mpPollTimer = null; }
+        setMpStatus(kind, 'Cancelando el cobro en Mercado Pago...');
+        try {
+          const s = await mpFn('cancelar', { orderId: ord.id }, 10000);
+          if (s.paid) {
+            mpCancelling = false;
+            showToast('El cliente ya había pagado: se registró la venta.');
+            onMpPaid(ord, s);
+            return;
+          }
+        } catch (e) {
+          showToast('No se pudo cancelar en Mercado Pago. El QR vence solo en 5 minutos.', true);
+        }
+        mpCancelling = false;
+      }
+      stopMpPolling();
+      qrActive = false;
+      qrDisplayAmount = null;
+      if (kind === 'mixed') setMixedInputsLocked(false);
+      closeModal(kind === 'mixed' ? 'mixedModal' : 'qrModal');
+      broadcastState('CART_UPDATE');
+      focusScanner();
     }
 
     async function triggerQrPayment() {
@@ -65,90 +250,131 @@
       qrActive = true;
       qrDisplayAmount = total;
       document.getElementById('qrModalTotal').textContent = formatMoney(total);
-
-      const statusEl = document.getElementById('qrAutoStatusText');
-      const bridgeBase = (config.mpAutoBridgeUrl || 'http://127.0.0.1:3080').trim().replace(/\/+$/, '');
-
-      if (config.mpAutoEnabled && bridgeBase) {
-        if (statusEl) {
-          statusEl.style.color = '#38bdf8';
-          statusEl.textContent = 'Generando cobro en Mercado Pago...';
-        }
-        const extRef = 'PASO_' + Date.now();
-        try {
-          const resp = await fetch(`${bridgeBase}/create-qr`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              amount: total,
-              description: 'Compra Paso Bebidas y Mini Market',
-              externalReference: extRef
-            })
-          });
-          const data = await resp.json();
-          if (data && data.ok && data.qrPayload) {
-            activeMpExternalRef = extRef;
-            activeMpQrPayload = data.qrPayload;
-            renderQrInto(document.getElementById('cashierQrContainer'), data.qrPayload);
-            if (statusEl) {
-              statusEl.textContent = '⏳ Esperando acreditación automática en Mercado Pago...';
-            }
-            document.getElementById('qrModal').classList.add('open');
-            broadcastState('QR_SHOW');
-            startMpPaymentWatcher(bridgeBase, extRef);
-            return;
-          }
-        } catch (err) {
-          if (statusEl) {
-            statusEl.style.color = '#fbbf24';
-            statusEl.textContent = '⚠️ Puente no disponible: usá confirmación manual verificando el cobro.';
-          }
-        }
-      } else if (statusEl) {
-        statusEl.style.color = '#a1a1aa';
-        statusEl.textContent = 'Modo manual: verificá en tu celular o Mercado Pago y confirmá.';
-      }
-
-      renderQrInto(
-        document.getElementById('cashierQrContainer'),
-        `${config.mpAlias}|TOTAL:${total}`
-      );
       document.getElementById('qrModal').classList.add('open');
-      broadcastState('QR_SHOW');
+      showMpRetry('qr', false);
+      if (config.mpAutoEnabled) {
+        startMpOrder('qr', total, 0);
+      } else {
+        showStaticQr('qr', 'Modo manual: el cliente escanea el QR fijo y escribe el monto. Verificá en Mercado Pago y confirmá.');
+      }
     }
 
-    function startMpPaymentWatcher(bridgeBase, extRef) {
-      mpPollTimer = setInterval(async () => {
-        if (!qrActive || activeMpExternalRef !== extRef) {
-          stopMpPolling();
-          return;
-        }
-        try {
-          const res = await fetch(`${bridgeBase}/check-payment?external_reference=${encodeURIComponent(extRef)}`);
-          const data = await res.json();
-          if (data && data.ok && data.status === 'approved') {
-            stopMpPolling();
-            showToast('✓ Pago acreditado automáticamente en Mercado Pago');
-            finalizeSale('Transferencia / QR');
-          }
-        } catch (e) {}
-      }, 2500);
+    function retryMpQr() {
+      if (!qrActive && !document.getElementById('qrModal').classList.contains('open')) return;
+      startMpOrder('qr', getCartTotal(), 0);
     }
 
     function cancelQrView() {
+      closeMpView('qr');
+    }
+
+    // Confirmación a mano (cuando Mercado Pago no confirma solo, o en modo manual).
+    async function confirmQrManual(kind) {
+      if (mpCancelling) return;
+      const auto = Boolean(config.mpAutoEnabled);
+      if (auto && !confirm('Mercado Pago todavía no confirmó este pago.\n\n¿Ya viste la plata acreditada en Mercado Pago? Si aceptás, la venta se registra igual y se le avisa al dueño.')) return;
+      const ord = activeMpOrder;
+      if (ord) {
+        mpCancelling = true;
+        if (mpPollTimer) { clearInterval(mpPollTimer); mpPollTimer = null; }
+        try {
+          // Se cancela el QR para que no se pueda pagar dos veces. Si ya estaba pagado, mejor todavía.
+          const s = await mpFn('cancelar', { orderId: ord.id }, 10000);
+          if (s.paid) { mpCancelling = false; onMpPaid(ord, s); return; }
+        } catch (e) {}
+        mpCancelling = false;
+      }
       stopMpPolling();
-      qrActive = false;
-      qrDisplayAmount = null;
-      closeModal('qrModal');
-      broadcastState('CART_UPDATE');
-      focusScanner();
+      const info = auto ? { mpManual: true } : null;
+      if (kind === 'mixed') {
+        confirmMixedSale(info);
+      } else {
+        const total = getCartTotal();
+        if (auto) recordAuditEvent('QR_CONFIRMADO_A_MANO', 'Venta por QR confirmada sin aviso de Mercado Pago', total);
+        if (auto) notifyOwner('⚠️ Venta por QR confirmada a mano por ' + formatMoney(total) + ' (' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) + '). Revisá que haya entrado en Mercado Pago.');
+        finalizeSale('Transferencia / QR', null, info);
+      }
     }
 
     function saveMpAutoConfig() {
       config.mpAutoEnabled = Boolean(document.getElementById('mpAutoEnabledInput')?.checked);
-      config.mpAutoBridgeUrl = (document.getElementById('mpAutoBridgeUrlInput')?.value || 'http://127.0.0.1:3080').trim();
+      const url = (document.getElementById('mpFnUrlInput')?.value || '').trim();
+      config.mpFnUrl = /^https:\/\//i.test(url) ? url : '';
       saveData(KEYS.CONFIG, config);
-      showToast('✓ Configuración de aprobación automática guardada');
+      showToast(config.mpAutoEnabled ? '✓ Cobro automático con Mercado Pago activado' : 'Cobro automático desactivado (modo manual)');
+      if (config.mpAutoEnabled && !fbAuthConfigured()) {
+        showToast('Ojo: para el cobro automático la caja tiene que estar conectada con la cuenta segura (Ajustes → Nube).', true);
+      }
+    }
+
+    function readMpAddressForm() {
+      const g = (id) => (document.getElementById(id)?.value || '').trim();
+      const coords = g('mpAddrCoords').replace(/[()]/g, '');
+      const m = coords.match(/(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)/);
+      return {
+        name: 'Paso Bebidas y Mini Market',
+        street: g('mpAddrStreet'),
+        number: g('mpAddrNumber'),
+        city: g('mpAddrCity'),
+        state: g('mpAddrState'),
+        lat: m ? Number(m[1].replace(',', '.')) : NaN,
+        lng: m ? Number(m[2].replace(',', '.')) : NaN
+      };
+    }
+
+    // Prueba la conexión y, si hace falta, crea la sucursal y la caja en Mercado Pago.
+    async function mpCheckAndPrepare() {
+      const out = document.getElementById('mpSetupResult');
+      const say = (t, color) => { if (out) { out.textContent = t; out.style.color = color || '#a1a1aa'; } };
+      say('Conectando con la función de Mercado Pago...');
+      try {
+        let st = await mpFn('estado');
+        if (!st.ready) {
+          const addr = readMpAddressForm();
+          if (!addr.street || !addr.number || !addr.city || !addr.state || !isFinite(addr.lat) || !isFinite(addr.lng)) {
+            say('✓ Conectado a la cuenta ' + (st.account && st.account.nickname || '') + '. Falta crear la sucursal y la caja: completá la dirección y las coordenadas y tocá de nuevo.', '#fbbf24');
+            return;
+          }
+          say('Creando la sucursal y la caja en Mercado Pago...');
+          st = await mpFn('preparar', addr, 30000);
+        }
+        config.mpSetupOk = true;
+        if (st.qrImage) config.mpFixedQrUrl = st.qrImage;
+        saveData(KEYS.CONFIG, config);
+        say('✓ Todo listo. Cuenta: ' + (st.account && st.account.nickname || '') + ' · Sucursal ' + st.storeId + ' · Caja ' + st.posId + '. Ya podés activar el cobro automático.', '#10b981');
+      } catch (e) {
+        say('✗ ' + e.message, '#f87171');
+      }
+    }
+
+    /* ---------- Cobro mixto (efectivo + QR) ---------- */
+    function setMixedInputsLocked(lock) {
+      ['mixCashInput', 'mixQrInput'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = Boolean(lock);
+      });
+    }
+
+    function mixedIdleView() {
+      const qrVal = Number(document.getElementById('mixQrInput').value || 0);
+      const btn = document.getElementById('mixedMpBtn');
+      if (config.mpAutoEnabled) {
+        qrActive = false;
+        qrDisplayAmount = null;
+        document.getElementById('mixedQrContainer').innerHTML = '<div class="qr-missing">Poné cuánto paga en efectivo y tocá “Generar QR”.</div>';
+        setMpStatus('mixed', '');
+        if (btn) {
+          btn.style.display = '';
+          btn.textContent = '📱 Generar QR por ' + formatMoney(qrVal);
+        }
+      } else {
+        qrActive = qrVal > 0;
+        qrDisplayAmount = qrVal;
+        renderQrInto(document.getElementById('mixedQrContainer'), null);
+        setMpStatus('mixed', 'Modo manual: el cliente escanea el QR fijo y escribe ' + formatMoney(qrVal) + '.');
+        if (btn) btn.style.display = 'none';
+      }
+      broadcastState(qrActive ? 'QR_SHOW' : 'CART_UPDATE');
     }
 
     function openMixedModal() {
@@ -156,17 +382,27 @@
         showToast('Escaneá al menos un producto primero', true);
         return;
       }
+      stopMpPolling();
       const total = getCartTotal();
       document.getElementById('mixedModalTotal').textContent = formatMoney(total);
       document.getElementById('mixCashInput').value = '';
       document.getElementById('mixQrInput').value = total;
-
-      qrActive = true;
-      qrDisplayAmount = total;
-      renderQrInto(document.getElementById('mixedQrContainer'), `${config.mpAlias}|TOTAL:${total}`);
+      setMixedInputsLocked(false);
       document.getElementById('mixedModal').classList.add('open');
-      broadcastState('QR_SHOW');
+      mixedIdleView();
       setTimeout(() => document.getElementById('mixCashInput').focus(), 80);
+    }
+
+    function startMixedMp() {
+      const total = getCartTotal();
+      const cashVal = Number(document.getElementById('mixCashInput').value || 0);
+      const qrVal = Number(document.getElementById('mixQrInput').value || 0);
+      if (Math.abs((cashVal + qrVal) - total) > 0.01 || cashVal <= 0 || qrVal <= 0) {
+        showToast('Poné la parte en efectivo (mayor a 0 y menor al total)', true);
+        return;
+      }
+      setMixedInputsLocked(true);
+      startMpOrder('mixed', qrVal, cashVal);
     }
 
     function onMixCashChange() {
@@ -174,13 +410,8 @@
       let cashVal = Number(document.getElementById('mixCashInput').value || 0);
       if (cashVal < 0) cashVal = 0;
       if (cashVal > total) cashVal = total;
-      const qrVal = Math.max(0, total - cashVal);
-      document.getElementById('mixQrInput').value = qrVal;
-
-      qrActive = qrVal > 0;
-      qrDisplayAmount = qrVal;
-      renderQrInto(document.getElementById('mixedQrContainer'), `${config.mpAlias}|TOTAL:${qrVal}`);
-      broadcastState('QR_SHOW');
+      document.getElementById('mixQrInput').value = Math.max(0, total - cashVal);
+      mixedIdleView();
     }
 
     function onMixQrChange() {
@@ -188,24 +419,15 @@
       let qrVal = Number(document.getElementById('mixQrInput').value || 0);
       if (qrVal < 0) qrVal = 0;
       if (qrVal > total) qrVal = total;
-      const cashVal = Math.max(0, total - qrVal);
-      document.getElementById('mixCashInput').value = cashVal;
-
-      qrActive = qrVal > 0;
-      qrDisplayAmount = qrVal;
-      renderQrInto(document.getElementById('mixedQrContainer'), `${config.mpAlias}|TOTAL:${qrVal}`);
-      broadcastState('QR_SHOW');
+      document.getElementById('mixCashInput').value = Math.max(0, total - qrVal);
+      mixedIdleView();
     }
 
     function cancelMixedView() {
-      qrActive = false;
-      qrDisplayAmount = null;
-      closeModal('mixedModal');
-      broadcastState('CART_UPDATE');
-      focusScanner();
+      closeMpView('mixed');
     }
 
-    function confirmMixedSale() {
+    function confirmMixedSale(info = null) {
       const total = getCartTotal();
       const cashVal = Number(document.getElementById('mixCashInput').value || 0);
       const qrVal = Number(document.getElementById('mixQrInput').value || 0);
@@ -218,10 +440,28 @@
         showToast('Para cobro mixto ambos montos deben ser mayores a 0', true);
         return;
       }
-      finalizeSale('Mixto', { cashAmount: cashVal, qrAmount: qrVal });
+      if (info && info.mpManual) {
+        recordAuditEvent('QR_CONFIRMADO_A_MANO', 'Cobro mixto confirmado sin aviso de Mercado Pago', qrVal);
+        notifyOwner('⚠️ Cobro mixto confirmado a mano: QR ' + formatMoney(qrVal) + ' + efectivo ' + formatMoney(cashVal) + '. Revisá que haya entrado en Mercado Pago.');
+      }
+      setMixedInputsLocked(false);
+      finalizeSale('Mixto', { cashAmount: cashVal, qrAmount: qrVal }, info);
     }
 
-    async function finalizeSale(paymentMethod, split = null) {
+    // Evita registrar dos veces la misma venta (doble toque, o Mercado Pago y la cajera a la vez).
+    let saleFinalizing = false;
+    async function finalizeSale(paymentMethod, split = null, mpInfo = null) {
+      if (saleFinalizing) return;
+      saleFinalizing = true;
+      try {
+        await finalizeSaleInner(paymentMethod, split, mpInfo);
+      } finally {
+        saleFinalizing = false;
+        stopMpPolling();
+        setMixedInputsLocked(false);
+      }
+    }
+    async function finalizeSaleInner(paymentMethod, split = null, mpInfo = null) {
       if (cart.length === 0) return;
 
       const total = getCartTotal();
@@ -286,6 +526,8 @@
         customerName: cust ? cust.name : '',
         pointsEarned: earnedPoints
       };
+      if (mpInfo && mpInfo.mpOrderId) { saleRecord.mpOrderId = mpInfo.mpOrderId; saleRecord.mpPaymentId = mpInfo.mpPaymentId || ''; }
+      if (mpInfo && mpInfo.mpManual) saleRecord.mpManual = true;
 
       cart.forEach(item => {
         const prod = products.find(p => p.code === item.code);

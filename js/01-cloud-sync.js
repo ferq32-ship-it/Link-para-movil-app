@@ -55,6 +55,7 @@
         stockBase: s.stockBase || {},
         metaSeen: Number(s.metaSeen || 0),
         resetSeen: s.resetSeen || '',
+        winnersMigrated: Number(s.winnersMigrated || 0),
         cutoffSeen: Number(s.cutoffSeen || 0),
         stockFullAt: Number(s.stockFullAt || 0),
         appliedFloor: Number(s.appliedFloor || 0),
@@ -141,11 +142,15 @@
       redemptions: { list: () => redemptions,             keyOf: r => fbKey(r.id),   rec: cloudClone },
       orders:      { list: () => purchaseOrders,          keyOf: o => fbKey(o.id),   rec: cloudClone },
       batches:     { list: () => productBatches,          keyOf: b => fbKey(b.id),   rec: cloudClone },
+      winners:     { list: () => clubWinnersArr,          keyOf: w => fbKey(w.id),   rec: cloudClone },
+      notes:       { list: () => ownerNotes,              keyOf: n => fbKey(n.id),   rec: cloudClone },
       shared:      { list: () => [buildSharedConfig()],   keyOf: () => 'cfg',        rec: cloudClone }
     };
     const MUTABLE_NAMES = Object.keys(SYNC_DEFS);
     const APPEND_NAMES = ['sales', 'cashOutflows', 'auditLogs', 'stockMovements'];
     const FIRST_LOAD_LIMIT = { sales: 500, cashOutflows: 500, auditLogs: 300, stockMovements: 1000 };
+    // Colecciones chicas que se bajan enteras (no necesitan índice en las reglas de Firebase).
+    const FULL_FETCH = new Set(['winners', 'notes']);
 
     function snapOf(name) { return syncState.snap[name] || (syncState.snap[name] = {}); }
     function recHash(name, item) { return hashStr(stableStr(SYNC_DEFS[name].rec(item))); }
@@ -342,6 +347,17 @@
         const metaRes = await fbJson('GET', '/meta');
         if (!metaRes.ok) throw httpError(metaRes);
         const cloudEmpty = metaRes.json === null;
+        // Otro equipo reinició los datos de prueba: este se limpia primero y no vuelve a subir lo viejo.
+        if (metaRes.json && metaRes.json.resetAt && metaRes.json.resetAt !== syncState.resetSeen) {
+          wipeLocalTransactional();
+          syncState.resetSeen = metaRes.json.resetAt;
+          try { localStorage.setItem(DAILY_RESET_SEEN_KEY, metaRes.json.resetAt); } catch (e) {}
+          persistSyncState();
+          try { refreshAllActiveViews(); } catch (e) {}
+          setTimeout(() => { try { pullFromCloud(false); } catch (e) {} }, 0);
+          updateSyncBadges('online', '☁️ Nube Conectada');
+          return true;
+        }
         if (cloudEmpty && !hasMeaningfulLocalData()) {
           updateSyncBadges('online', '☁️ Nube Conectada');
           return true;
@@ -491,9 +507,22 @@
       if (s.birthdayMinMonthlySpend !== undefined) config.birthdayMinMonthlySpend = Number(s.birthdayMinMonthlySpend);
       if (typeof s.supplierMsgTemplate === 'string' && s.supplierMsgTemplate) config.supplierMsgTemplate = s.supplierMsgTemplate;
       if (typeof s.clubWelcomeTemplate === 'string' && s.clubWelcomeTemplate) config.clubWelcomeTemplate = s.clubWelcomeTemplate;
-      if (s.clubWinners && typeof s.clubWinners === 'object') config.clubWinners = Array.isArray(s.clubWinners) ? s.clubWinners.filter(Boolean) : Object.values(s.clubWinners).filter(Boolean);
+      let legacyWinners = false;
+      if (s.clubWinners && typeof s.clubWinners === 'object') {
+        // Versión anterior: los ganadores venían dentro de la configuración. Se pasan a sus registros
+        // propios una sola vez y la configuración se vuelve a subir sin esa lista.
+        const legacy = Array.isArray(s.clubWinners) ? s.clubWinners.filter(Boolean) : Object.values(s.clubWinners).filter(Boolean);
+        if (!syncState.winnersMigrated) { config.clubWinners = legacy; try { migrateLegacyWinners(); ctx.changed.winners = true; } catch (e) {} }
+        syncState.winnersMigrated = 1;
+        legacyWinners = true;
+      }
+      if (s.prizePlan && typeof s.prizePlan === 'object') config.prizePlan = { p1: s.prizePlan.p1 || '', p2: s.prizePlan.p2 || '', p3: s.prizePlan.p3 || '', fid: s.prizePlan.fid || '' };
+      if (s.bdayGiftCap !== undefined) config.bdayGiftCap = Number(s.bdayGiftCap) || 0;
+      if (s.bdayGiftFixed !== undefined) config.bdayGiftFixed = String(s.bdayGiftFixed || '');
+      if (s.chanceStepPesos !== undefined) config.chanceStepPesos = Number(s.chanceStepPesos);
       saveData(KEYS.CONFIG, config);
-      snapOf('shared').cfg = hashStr(stableStr(cloudClone(buildSharedConfig())));
+      snapOf('shared').cfg = legacyWinners ? 'repush' : hashStr(stableStr(cloudClone(buildSharedConfig())));
+      if (legacyWinners) setTimeout(() => { try { pushToCloud(); } catch (e) {} }, 0);
       ctx.changed.shared = true;
     }
 
@@ -543,8 +572,7 @@
       ['sales', 'cashOutflows', 'auditLogs', 'stockMovements'].forEach(n => { syncState.cursors[n] = 0; sentSets[n].clear(); });
       sentSets.applied.clear();
       syncState.appliedFloor = 0;
-      syncState.cursors.customers = 0; syncState.cursors.redemptions = 0; syncState.cursors.orders = 0; syncState.cursors.batches = 0;
-      syncState.snap.customers = {}; syncState.snap.redemptions = {}; syncState.snap.orders = {}; syncState.snap.batches = {};
+      ['customers', 'redemptions', 'orders', 'batches', 'winners', 'notes'].forEach(n => { syncState.cursors[n] = 0; syncState.snap[n] = {}; });
       syncState.cutoffSeen = 0;
       if (stamp) syncState.resetSeen = stamp;
       persistSyncState();
@@ -554,8 +582,11 @@
     function wipeLocalTransactional() {
       sales = []; cashOutflows = []; auditLogs = []; stockMovements = []; customers = []; redemptions = [];
       purchaseOrders.length = 0; productBatches.length = 0; saveData(ORDERS_KEY, purchaseOrders); saveData(BATCHES_KEY, productBatches);
+      clubWinnersArr.length = 0; ownerNotes.length = 0; saveData(WINNERS_KEY, clubWinnersArr); saveData(NOTES_KEY, ownerNotes);
+      config.clubWinners = []; config.prizePlan = {}; saveData(KEYS.CONFIG, config);
       [KEYS.SALES, KEYS.CASHOUTS, KEYS.AUDIT, KEYS.STOCK_MOVEMENTS, KEYS.CUSTOMERS, KEYS.REDEMPTIONS].forEach(k => localStorage.setItem(k, '[]'));
       shiftCutoffId = 0; localStorage.setItem(SHIFT_CUTOFF_KEY, '0');
+      try { clearLocalDaily(); } catch (e) {}
       resetSyncBookkeeping('');
     }
 
@@ -641,7 +672,8 @@
         const results = await Promise.all(names.map(async name => {
           const cur = syncState.cursors[name] || 0;
           let query;
-          if (cur > 0) query = 'orderBy=' + encodeURIComponent('"_u"') + '&startAt=' + cur;
+          if (FULL_FETCH.has(name)) query = undefined;
+          else if (cur > 0) query = 'orderBy=' + encodeURIComponent('"_u"') + '&startAt=' + cur;
           else if (FIRST_LOAD_LIMIT[name]) query = 'orderBy=' + encodeURIComponent('"_u"') + '&limitToLast=' + FIRST_LOAD_LIMIT[name];
           const r = await fbJson('GET', '/' + name, undefined, { query });
           if (!r.ok) throw httpError(r);
@@ -665,8 +697,8 @@
         syncState.cursors.__loaded = 1;
         syncState.metaSeen = Number(meta.updatedAt || 0);
         // guardar en este equipo lo que llegó
-        const KEYMAP = { orders: ORDERS_KEY, batches: BATCHES_KEY, products: KEYS.PRODUCTS, customers: KEYS.CUSTOMERS, folders: KEYS.FOLDERS, rewards: KEYS.REWARDS, redemptions: KEYS.REDEMPTIONS, sales: KEYS.SALES, cashOutflows: KEYS.CASHOUTS, auditLogs: KEYS.AUDIT, stockMovements: KEYS.STOCK_MOVEMENTS };
-        const VARS = { orders: () => purchaseOrders, batches: () => productBatches, products: () => products, customers: () => customers, folders: () => folders, rewards: () => rewards, redemptions: () => redemptions, sales: () => sales, cashOutflows: () => cashOutflows, auditLogs: () => auditLogs, stockMovements: () => stockMovements };
+        const KEYMAP = { winners: WINNERS_KEY, notes: NOTES_KEY, orders: ORDERS_KEY, batches: BATCHES_KEY, products: KEYS.PRODUCTS, customers: KEYS.CUSTOMERS, folders: KEYS.FOLDERS, rewards: KEYS.REWARDS, redemptions: KEYS.REDEMPTIONS, sales: KEYS.SALES, cashOutflows: KEYS.CASHOUTS, auditLogs: KEYS.AUDIT, stockMovements: KEYS.STOCK_MOVEMENTS };
+        const VARS = { winners: () => clubWinnersArr, notes: () => ownerNotes, orders: () => purchaseOrders, batches: () => productBatches, products: () => products, customers: () => customers, folders: () => folders, rewards: () => rewards, redemptions: () => redemptions, sales: () => sales, cashOutflows: () => cashOutflows, auditLogs: () => auditLogs, stockMovements: () => stockMovements };
         Object.keys(ctx.changed).forEach(n => { if (KEYMAP[n]) saveData(KEYMAP[n], VARS[n]()); });
         if (ctx.touched.size || needFullStock) saveData(KEYS.PRODUCTS, products);
         persistSyncState();
@@ -697,6 +729,7 @@
       safe('botones rápidos', renderQuickButtons);
       safe('cliente seleccionado', renderSelectedCustomerUI);
       safe('stock bajo', renderLowStockIndicators);
+      safe('notas y ganadores', () => { renderOwnerNotesEverywhere(); updateWinnersBadge(); if (document.getElementById('clubWinnersBox')) renderClubWinners(); });
       safe('pedidos y etiquetas', () => { ['mobOrdersTracking', 'adminOrdersTracking'].forEach(renderOrdersTracking); updateCashierBadges(); renderReceiveOrdersIfOpen(); });
       const adminOpen = document.getElementById('adminModal')?.classList.contains('open');
       if (adminOpen) {

@@ -1468,3 +1468,13 @@
 
     /* Ventas y Turnos: 5 tarjetas de totales (la última es el cierre actual) */
     .stats-row.stats-row-5 { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+
+    /* QR real de Mercado Pago (v16) */
+    .qr-preview-box img, .qr-preview-box canvas { width: 230px; height: 230px; }
+    .cust-qr-card img, .cust-qr-card canvas { width: min(320px, 42vh); height: min(320px, 42vh); }
+    .qr-missing { width: 210px; padding: 18px 8px; text-align: center; font-weight: 700; color: #3f3f46; font-size: 0.92rem; line-height: 1.35; }
+    .qr-alias { margin-top: 6px; font-weight: 800; color: #050505; font-size: 0.95rem; text-align: center; }
+    .mp-status { font-size: 0.9rem; font-weight: 700; margin-bottom: 12px; color: #38bdf8; }
+    .mp-status.warn { color: #fbbf24; }
+    .mp-status.ok { color: #10b981; }
+    .mp-status.err { color: #f87171; }

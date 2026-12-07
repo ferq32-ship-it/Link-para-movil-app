@@ -25,6 +25,8 @@
       renderSelectedCustomerUI();
       broadcastState('CART_UPDATE');
       focusScanner();
+      // Si hoy es su cumpleaños y cumple el consumo mínimo, se le ofrece el regalo del local.
+      try { maybeOfferBirthdayGift(cust.dni); } catch (e) {}
     }
 
     function clearSelectedCustomer() {

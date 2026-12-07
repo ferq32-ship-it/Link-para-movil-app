@@ -181,8 +181,14 @@
       const qrAmtLabel = document.getElementById('custQrAmountLabel');
       if (state.qrActive) {
         const amt = (state.qrDisplayAmount !== null && state.qrDisplayAmount !== undefined) ? state.qrDisplayAmount : total;
-        const qrContent = (state.mpQrPayload && amt === total) ? state.mpQrPayload : `${config.mpAlias}|TOTAL:${amt}`;
-        renderQrInto(document.getElementById('custQrContainer'), qrContent);
+        // El QR con el monto llega de Mercado Pago; mientras se genera, se avisa; si no hay, va el QR fijo.
+        const qrContent = state.mpQrPayload ? state.mpQrPayload : (state.mpPending ? 'loading' : null);
+        const qrBox = document.getElementById('custQrContainer');
+        const qrKey = String(qrContent) + '|' + String((config.mpQrImage || '').length) + '|' + (config.mpAlias || '');
+        if (qrBox.dataset.qrShown !== qrKey) {
+          renderQrInto(qrBox, qrContent);
+          qrBox.dataset.qrShown = qrKey;
+        }
         qrCard.classList.add('visible');
         if (amt < total) {
           qrAmtLabel.textContent = `Pago mixto · Transferir por QR: ${formatMoney(amt)}`;
@@ -193,6 +199,7 @@
       } else {
         qrCard.classList.remove('visible');
         qrAmtLabel.style.display = 'none';
+        document.getElementById('custQrContainer').dataset.qrShown = '';
       }
     }
 

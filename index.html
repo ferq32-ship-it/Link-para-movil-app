@@ -51,6 +51,9 @@
 <button class="btn btn-amber" id="welcomePendingBtn" onclick="openWelcomeModal()" style="display:none;" title="Clientes nuevos del club que pidieron novedades: mandarles la bienvenida por WhatsApp">
           💬 Bienvenidas (<span id="welcomePendingCount">0</span>)
         </button>
+<button class="btn btn-amber" id="winnersPendingBtn" onclick="openWinnersModal()" style="display:none;" title="Ganadores del sorteo y de fidelidad: avisarles y entregar el premio">
+          🏆 Ganadores (<span id="winnersPendingCount">0</span>)
+        </button>
 <button class="btn" onclick="openWhatsappOrderModal()" title="Armar pedido para WhatsApp con mínimo de $10.000">
           🛵 Pedido WhatsApp
         </button>
@@ -80,6 +83,7 @@
 </header>
 <main class="pos-grid">
 <section class="left-col">
+<div id="ownerNotesBanner" style="display:none;"></div>
 <div class="scanner-box">
 <div style="display:flex; flex-direction:column; gap:2px; min-width:92px;">
 <label for="scanMultiplierInput" style="font-size:0.7rem; color:#fbbf24; font-weight:700; text-transform:uppercase; letter-spacing:0.04em;">Cant. próx.</label>
@@ -228,6 +232,14 @@
 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
 <span class="sync-pill" id="mobSyncBadge">💻 Local</span>
 <span id="mobLastUpdate" style="font-size:0.75rem; color:#71717a;">Actualizado recién</span>
+</div>
+<div class="mob-card" style="margin-bottom:12px;">
+<strong style="font-size:0.9rem;">📝 Nota para la caja</strong>
+<div style="display:flex; gap:8px; margin-top:8px;">
+<input class="input-ctrl" id="mobNoteInput" maxlength="300" onkeydown="if(event.key==='Enter'){event.preventDefault(); sendOwnerNote();}" placeholder="Ej: hoy reponé la heladera de cervezas" type="text"/>
+<button class="btn btn-green" onclick="sendOwnerNote()" type="button">Enviar</button>
+</div>
+<div id="mobNotesList" style="margin-top:8px;"></div>
 </div>
 <div class="mob-alert-box" id="mobLowStockSection" style="display:none;">
 <div class="mob-alert-title">
@@ -560,19 +572,17 @@
 <button class="btn" onclick="cancelQrView()">✕</button>
 </div>
 <p style="color:#a1a1aa; font-size:0.92rem;">
-        El código QR ya se está mostrando en grande en la pantalla del cliente.
+        El QR también se muestra en grande en la pantalla del cliente.
       </p>
 <div id="qrModalTotal" style="font-size:2.2rem; font-weight:800; margin-top:10px;">$ 0</div>
 <div class="qr-preview-box" id="cashierQrContainer"></div>
-<p style="color:#a1a1aa; font-size:0.85rem; margin-bottom:16px;">
-        Verificá en tu celular o Mercado Pago que haya ingresado el dinero antes de confirmar.
-      </p>
-<div id="qrAutoStatusText" style="font-size:0.86rem; font-weight:700; color:#38bdf8; margin-bottom:12px;">
-        Modo manual: verificá en tu celular o Mercado Pago y confirmá.
+<div class="mp-status" id="qrAutoStatusText">
+        Modo manual: verificá en Mercado Pago y confirmá.
       </div>
+<button class="btn btn-mp" id="qrRetryBtn" onclick="retryMpQr()" style="width:100%; margin-bottom:10px; display:none;">🔄 Generar QR de nuevo</button>
 <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
 <button class="btn" onclick="cancelQrView()">Volver</button>
-<button class="btn btn-mp" onclick="finalizeSale('Transferencia / QR')">
+<button class="btn btn-mp" onclick="confirmQrManual('qr')">
           ✓ Pago Acreditado
         </button>
 </div>
@@ -600,12 +610,14 @@
 </div>
 </div>
 <div style="text-align:center; background:#161618; border-radius:10px; padding:10px; margin-bottom:14px;">
-<span style="font-size:0.82rem; color:#a1a1aa;">El QR ya está visible en la pantalla del cliente con el saldo a transferir:</span>
+<span style="font-size:0.82rem; color:#a1a1aa;">QR por la parte a pagar con Mercado Pago (también en la pantalla del cliente):</span>
 <div class="qr-preview-box" id="mixedQrContainer" style="margin:8px auto;"></div>
+<div class="mp-status" id="mixedMpStatus"></div>
+<button class="btn btn-mp" id="mixedMpBtn" onclick="startMixedMp()" style="width:100%; display:none;">📱 Generar QR</button>
 </div>
 <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
 <button class="btn" onclick="cancelMixedView()">Volver</button>
-<button class="btn btn-mix" onclick="confirmMixedSale()">
+<button class="btn btn-mix" onclick="confirmQrManual('mixed')">
           ✓ Confirmar Cobro Mixto
         </button>
 </div>
@@ -639,7 +651,7 @@
 <div class="modal-head">
 <h3>⚙️ Panel de Control — Paso Bebidas y Mini Market</h3>
 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-<button class="btn btn-amber" onclick="openQuickTextStockModal()">📥 Ingreso Rápido Texto</button>
+<button class="btn btn-amber" onclick="openProductLoader()">📋 Cargar productos</button>
 <button class="btn" onclick="manualSyncNow()">🔄 Sincronizar</button>
 <button class="btn btn-green" onclick="downloadFullBackup()">💾 Copia de Seguridad</button>
 <button class="btn" onclick="closeModal('adminModal')">Cerrar Panel ✕</button>
@@ -945,7 +957,7 @@
 <strong style="color:#fde68a;">⚠️ Antes de empezar</strong>
 <ol style="padding-left:22px; color:#fecaca; font-size:.84rem; line-height:1.6; margin-top:6px;">
 <li>Descargá primero una copia de seguridad y guardala fuera del celular.</li>
-<li>Cerrá completamente la versión de PASO en la PC y mantenela cerrada hasta terminar el reinicio y comprobar la sincronización desde el celular. Si la PC queda abierta, podría volver a subir datos viejos.</li>
+<li>Hacelo antes de cargar el stock real: el reinicio deja el stock tal como está en ese momento. La otra pantalla (caja o celular) se limpia sola cuando se conecta.</li>
 <li>Hacé el procedimiento con buena conexión a internet. Si Firebase no responde, el reinicio en la nube se cancela y no se da por completado.</li>
 </ol>
 </div>
@@ -956,7 +968,7 @@
 </div>
 <div style="background:#450a0a; border:1px solid #991b1b; padding:12px; border-radius:10px;">
 <strong style="color:#fca5a5;">🗑️ Se elimina</strong>
-<p style="font-size:.82rem; color:#fee2e2; margin-top:6px; line-height:1.5;">Ventas, clientes y sus puntos/chances, canjes, cierres de turno, gastos, auditoría y movimientos de stock de prueba, registros de sincronización y marcas de productos eliminados.</p>
+<p style="font-size:.82rem; color:#fee2e2; margin-top:6px; line-height:1.5;">Ventas, clientes y sus puntos/chances, canjes, cierres de turno, gastos, auditoría y movimientos de stock de prueba, pedidos, tandas, ganadores y premios del sorteo, notas, anotaciones pendientes del QR, etiquetas pendientes, registros de sincronización y marcas de productos eliminados.</p>
 </div>
 </div>
 <p style="font-size:.82rem; color:#fcd34d; margin-bottom:12px;">El reinicio también limpia los registros correspondientes en Firebase para que el celular y la PC compartan la base limpia. El stock actual de cada producto se mantiene tal como está al momento del reinicio.</p>
@@ -964,7 +976,7 @@
 <div style="border-top:1px solid #7f1d1d; padding-top:14px;">
 <div class="form-group"><label>PIN de administrador</label><input autocomplete="off" class="input-ctrl" id="resetAdminPin" placeholder="Volvé a ingresar tu PIN" type="password"/></div>
 <div class="form-group"><label>Escribí REINICIAR para confirmar</label><input autocomplete="off" class="input-ctrl" id="resetConfirmWord" placeholder="REINICIAR" type="text"/></div>
-<label style="display:flex; gap:9px; align-items:flex-start; color:#fecaca; font-size:.84rem; margin:10px 0 14px;"><input id="resetPcClosed" style="margin-top:3px;" type="checkbox"/> Confirmo que cerré PASO en la PC y que permanecerá cerrada hasta verificar la base limpia.</label>
+<div style="height:10px;"></div>
 <button class="btn btn-red" onclick="executeBusinessDataReset()">🗑️ 2. Reiniciar datos de prueba</button>
 <p aria-live="polite" id="resetStatus" style="font-size:.82rem; color:#a1a1aa; margin-top:10px;">No se realizó ningún reinicio.</p>
 </div>
@@ -988,6 +1000,13 @@
 <span style="font-size:0.82rem; color:#38bdf8;">· Mín. cumple $</span>
 <input class="input-ctrl" id="birthdayMinSpendInput" style="width:94px; text-align:center; font-weight:700;" type="number" value="30000"/>
 <button class="btn btn-amber" onclick="savePointsRule()">Guardar</button>
+</div>
+<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:8px; width:100%;">
+<span style="font-size:0.82rem; color:#39ff14;">🎁 Regalo de cumple: tope $</span>
+<input class="input-ctrl" id="bdayGiftCapInput" style="width:94px; text-align:center; font-weight:700;" type="number" value="5000"/>
+<span style="font-size:0.82rem; color:#e4e4e7;">· Opción fija para todos</span>
+<input class="input-ctrl" id="bdayGiftFixedInput" placeholder="Código o nombre (ej. chocolate)" style="width:220px;" type="text"/>
+<button class="btn btn-amber" onclick="saveBirthdayGiftConfig()">Guardar regalo</button>
 </div>
 </div>
 <div id="upcomingBirthdaysBox" style="background:#0c131d; border:1px solid rgba(56,189,248,0.4); padding:14px 16px; border-radius:12px;">
@@ -1043,6 +1062,16 @@
 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
 <strong style="font-size:0.95rem; color:#fbbf24;">🏅 Ganadores del Club</strong>
 <button class="btn btn-amber" onclick="pickLoyaltyWinner()" style="padding:6px 11px; font-size:0.8rem;" type="button">🏆 Elegir ganador de fidelidad (mes anterior)</button>
+</div>
+<div style="background:rgba(251,191,36,0.06); border:1px solid rgba(251,191,36,0.3); border-radius:10px; padding:10px; margin-bottom:10px;">
+<div style="font-size:0.82rem; color:#fde68a; font-weight:700; margin-bottom:6px;">🎁 Premios del sorteo (cargalos antes de sortear: se asignan solos a cada ganador)</div>
+<div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:6px;">
+<input class="input-ctrl" id="prize1Input" placeholder="1.º puesto" style="padding:6px 8px; font-size:0.82rem;" type="text"/>
+<input class="input-ctrl" id="prize2Input" placeholder="2.º puesto" style="padding:6px 8px; font-size:0.82rem;" type="text"/>
+<input class="input-ctrl" id="prize3Input" placeholder="3.º puesto" style="padding:6px 8px; font-size:0.82rem;" type="text"/>
+<input class="input-ctrl" id="prizeFidInput" placeholder="Fidelidad (más puntos)" style="padding:6px 8px; font-size:0.82rem;" type="text"/>
+</div>
+<button class="btn btn-amber" onclick="savePrizePlan()" style="margin-top:6px; padding:5px 11px; font-size:0.8rem;" type="button">Guardar premios</button>
 </div>
 <div id="clubWinnersBox" style="font-size:0.86rem;"></div>
 </div>
@@ -1272,13 +1301,31 @@
 </div>
 <button class="btn btn-mp" onclick="saveMpConfig()" style="margin-bottom:14px;">Guardar QR</button>
 <div style="border-top:1px solid #27272a; padding-top:12px; margin-bottom:10px;">
+<h4 style="margin-bottom:6px;">✅ Cobro automático con Mercado Pago</h4>
+<p style="font-size:0.78rem; color:#a1a1aa; margin-bottom:10px;">La caja muestra un QR con el monto exacto y la venta se registra sola cuando Mercado Pago confirma el pago. Necesita la función de Firebase instalada (ver la guía) y la caja conectada con la cuenta segura.</p>
+<div style="background:#0f0f10; border:1px solid #27272a; border-radius:10px; padding:10px; margin-bottom:10px;">
+<div style="font-size:0.82rem; font-weight:700; margin-bottom:6px;">1) Dirección del local (solo la primera vez)</div>
+<div style="display:grid; grid-template-columns:2fr 1fr; gap:8px;">
+<input class="input-ctrl" id="mpAddrStreet" placeholder="Calle" type="text"/>
+<input class="input-ctrl" id="mpAddrNumber" placeholder="Número" type="text"/>
+<input class="input-ctrl" id="mpAddrCity" placeholder="Ciudad" type="text"/>
+<input class="input-ctrl" id="mpAddrState" placeholder="Provincia" type="text"/>
+</div>
+<input class="input-ctrl" id="mpAddrCoords" placeholder="Coordenadas de Google Maps, ej: -27.4871, -55.1199" style="margin-top:8px;" type="text"/>
+<p style="font-size:0.74rem; color:#a1a1aa; margin:6px 0 8px;">En Google Maps mantené apretado el local y copiá los dos números que aparecen arriba.</p>
+<div style="font-size:0.82rem; font-weight:700; margin-bottom:6px;">2) Probar y preparar</div>
+<button class="btn btn-mp" onclick="mpCheckAndPrepare()" style="width:100%;">🔌 Probar conexión y preparar caja</button>
+<div id="mpSetupResult" style="font-size:0.8rem; margin-top:8px; color:#a1a1aa;"></div>
+</div>
 <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color:#ffffff; font-weight:600; margin-bottom:8px;">
 <input class="chk-box" id="mpAutoEnabledInput" type="checkbox"/>
-<span>Aprobación automática vía Puente Local (anti-estafas)</span>
+<span>3) Activar cobro automático con QR</span>
 </label>
-<label>URL Puente Local</label>
-<input class="input-ctrl" id="mpAutoBridgeUrlInput" placeholder="http://127.0.0.1:3080" style="margin-bottom:8px;" type="text"/>
-<button class="btn btn-green" onclick="saveMpAutoConfig()">Guardar Aprobación Automática</button>
+<details style="margin-bottom:8px;"><summary style="font-size:0.78rem; color:#a1a1aa; cursor:pointer;">Avanzado: dirección de la función</summary>
+<input class="input-ctrl" id="mpFnUrlInput" placeholder="https://us-central1-pasominimarket.cloudfunctions.net/mp" style="margin-top:6px;" type="text"/>
+<p style="font-size:0.74rem; color:#a1a1aa; margin-top:4px;">Dejalo vacío salvo que la guía diga otra cosa.</p>
+</details>
+<button class="btn btn-green" onclick="saveMpAutoConfig()">Guardar</button>
 </div>
 <div class="form-group" style="border-top:1px solid #27272a; padding-top:12px; margin-bottom:8px;">
 <label>PIN de Administrador (6 a 12 números)</label>
@@ -1461,31 +1508,6 @@
 <button class="btn" onclick="dismissEodBackupBanner()" style="padding:4px 8px; font-size:0.76rem;">✕</button>
 </div>
 <!-- QUICK TEXT STOCK IMPORTER MODAL (FOR SUPPLIER MESSAGES) -->
-<div class="modal-backdrop" id="quickTextStockModal">
-<div class="modal-box" style="max-width:660px;">
-<div class="modal-head">
-<h3>📥 Ingreso Rápido de Stock por Texto</h3>
-<button class="btn" onclick="closeModal('quickTextStockModal')">✕</button>
-</div>
-<p style="font-size:0.85rem; color:#a1a1aa; margin-bottom:10px;">
-        Pegá tal cual el mensaje de tu proveedor (por renglones o separado por comas). Ej: <strong>11 barra de cereal Arcor frutilla, 5 barra de cereal Arcor manzana</strong>.
-      </p>
-<div class="form-group" style="margin-bottom:10px;">
-<textarea class="input-ctrl" id="quickStockRawInput" oninput="parseQuickStockText()" placeholder="Ej:
-11 barra de cereal Arcor frutilla,
-5 barra de cereal Arcor manzana" rows="4"></textarea>
-</div>
-<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
-<button class="btn" onclick="parseQuickStockText()" style="padding:6px 12px; font-size:0.82rem;">🔍 Detectar Productos</button>
-<span id="quickStockParsedSummary" style="font-size:0.82rem; color:#a1a1aa;">Pegá un texto para ver los productos detectados.</span>
-</div>
-<div id="quickStockPreviewList" style="display:flex; flex-direction:column; gap:8px; max-height:280px; overflow-y:auto; margin-bottom:14px;"></div>
-<div style="display:flex; gap:10px; justify-content:flex-end;">
-<button class="btn" onclick="closeModal('quickTextStockModal')">Cancelar</button>
-<button class="btn btn-green btn-lg" onclick="applyQuickTextStock()">✓ Sumar Todo al Stock</button>
-</div>
-</div>
-</div>
 <!-- INTERNAL BARCODE LABEL 50x30mm MODAL -->
 <div class="modal-backdrop" id="labelPrintModal">
 <div class="modal-box" style="max-width:440px;">
@@ -1682,6 +1704,8 @@
   <script src="js/00b-historial-y-control.js"></script>
   <script src="js/00c-pedidos-tandas-etiquetas.js"></script>
   <script src="js/00d-club-registro.js"></script>
+  <script src="js/00e-notas-ganadores-cumple.js"></script>
+  <script src="js/00f-qr-real.js"></script>
   <script src="js/01-cloud-sync.js"></script>
   <script src="js/02-telegram-alertas.js"></script>
   <script src="js/03-whatsapp-pedidos.js"></script>

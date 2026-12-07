@@ -114,12 +114,13 @@
     }
     function ordersToApprove() { return purchaseOrders.filter(o => o && o.status === 'received'); }
 
+    // La cajera ve el pedido recién el día que el proveedor confirmó que viene (y sigue si se atrasa).
     function updateOrdersBadge() {
       const btn = document.getElementById('ordersToReceiveBtn');
       if (!btn) return;
-      const n = ordersToReceive().length;
-      btn.style.display = n > 0 ? '' : 'none';
       const due = ordersDueToday();
+      const n = due.length;
+      btn.style.display = n > 0 ? '' : 'none';
       if (due.length === 1) {
         const o = due[0];
         btn.innerHTML = '🚚 Hoy viene ' + escapeHtml(o.supplier) + (Number(o.payCash) > 0 ? ' · darle ' + formatMoney(o.payCash) : '');
@@ -136,7 +137,7 @@
       renderReceiveOrders();
     }
     function renderReceiveOrders() {
-      const list = ordersToReceive();
+      const list = ordersDueToday();
       if (!list.length) {
         closePasoModal('receiveOrdersModal');
         updateOrdersBadge();
@@ -232,6 +233,7 @@
       if (!sent.length && !recv.length) return '';
       const cid = escAttr(containerId);
       let html = '';
+      try { html += cashPlanHtml(); } catch (e) {}
       if (recv.length) {
         html += '<h4 style="margin:6px 0 8px; color:#34d399;">✅ Recibidos: falta tu OK (' + recv.length + ')</h4>';
         html += recv.map(o => `
@@ -258,7 +260,7 @@
         html += sent.map(o => `
           <div style="background:#050505; border:1px solid #27272a; border-radius:12px; padding:12px; margin-bottom:10px;">
             <strong style="color:#fbbf24;">🏭 ${escapeHtml(o.supplier)}</strong>
-            <div style="font-size:0.74rem; color:#a1a1aa; margin-bottom:6px;">Pedido del ${escapeHtml(o.dateStr || '')} · si el proveedor tiene menos, corregí la cantidad</div>
+            <div style="font-size:0.74rem; color:#a1a1aa; margin-bottom:6px;">Pedido del ${escapeHtml(o.dateStr || '')}${o.deliveryDate ? ' · viene ' + escapeHtml(deliveryLabel(o)) + (o.deliveryDate > localDateStamp() ? ' (la caja lo ve ese día)' : '') : ''} · si el proveedor tiene menos, corregí la cantidad</div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:6px;">
               <label style="font-size:0.72rem; color:#a1a1aa;">Viene el día
                 <input class="input-ctrl ord-date" type="date" data-order="${escapeHtml(String(o.id))}" value="${escapeHtml(o.deliveryDate || '')}"/></label>

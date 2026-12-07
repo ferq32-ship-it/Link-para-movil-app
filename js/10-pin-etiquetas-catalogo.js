@@ -278,13 +278,15 @@
       }
       document.getElementById('waBusinessPhoneInput').value = config.waBusinessPhone || '';
       try { fillMessageTemplateInputs(); } catch (e) {}
+      try { fillBirthdayGiftInputs(); } catch (e) {}
+      try { fillPrizePlanInputs(); renderClubWinners(); } catch (e) {}
       document.getElementById('waMinDeliveryInput').value = config.waMinDelivery || 10000;
       document.getElementById('mpAliasInput').value = config.mpAlias || '';
       if (document.getElementById('mpAutoEnabledInput')) {
         document.getElementById('mpAutoEnabledInput').checked = Boolean(config.mpAutoEnabled);
       }
-      if (document.getElementById('mpAutoBridgeUrlInput')) {
-        document.getElementById('mpAutoBridgeUrlInput').value = config.mpAutoBridgeUrl || 'http://127.0.0.1:3080';
+      if (document.getElementById('mpFnUrlInput')) {
+        document.getElementById('mpFnUrlInput').value = config.mpFnUrl || '';
       }
       fillFirebaseAuthInputs({ url: 'firebaseUrlInput', apiKey: 'firebaseApiKeyInput', email: 'firebaseEmailInput', pass: 'firebasePasswordInput' });
       document.getElementById('tgBotTokenInput').value = config.tgBotToken || '';

@@ -84,6 +84,11 @@
       return String(s == null ? '' : s).replace(/[<>"`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
     }
 
+    // Para comparar nombres: sin mayúsculas, tildes ni espacios de más.
+    function clubNameKey(s) {
+      return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zñ0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
     function clubSignupToCustomer(rec) {
       if (!rec || typeof rec !== 'object') return null;
       const dni = String(rec.dni == null ? '' : rec.dni);
@@ -124,21 +129,40 @@
         if (!res.ok) return 0;
         const data = (await res.json()) || {};
         const keys = Object.keys(data);
-        const added = [];
+        const added = [], updated = [], rejected = [];
         keys.forEach(k => {
           const cust = clubSignupToCustomer(data[k]);
           if (!cust) return;                                   // registro inválido: se descarta
-          if (customers.some(c => String(c.dni) === cust.dni)) return; // ya existe: no se modifica
+          const existing = customers.find(c => String(c.dni) === cust.dni);
+          if (existing) {
+            // Ya es socio: solo se actualizan teléfono y cumpleaños, y solo si el nombre coincide.
+            // El nombre nunca se cambia desde el QR.
+            if (clubNameKey(existing.name) !== clubNameKey(cust.name)) { rejected.push({ dni: cust.dni, tried: cust.name }); return; }
+            const changes = [];
+            if (cust.phone && cust.phone !== String(existing.phone || '')) { changes.push('teléfono ' + (existing.phone || '—') + ' → ' + cust.phone); existing.phone = cust.phone; }
+            if (cust.birthday && cust.birthday !== String(existing.birthday || '')) { changes.push('cumpleaños ' + (existing.birthday || '—') + ' → ' + cust.birthday); existing.birthday = cust.birthday; }
+            if (cust.promoOptIn && !existing.promoOptIn) { existing.promoOptIn = true; changes.push('ahora acepta promociones'); }
+            if (changes.length) { existing.updatedViaQrAt = new Date().toISOString(); updated.push({ c: existing, changes }); }
+            return;
+          }
           customers.unshift(cust);
           added.push(cust);
         });
         // Primero se guarda acá y recién después se vacía el buzón: si algo falla, se reintenta sin perder a nadie.
-        if (added.length) {
+        if (added.length || updated.length) {
           saveData(KEYS.CUSTOMERS, customers);
           pushToCloud();
         }
         for (const k of keys) {
           try { await fetch(fbRawUrl(CLUB_MAILBOX + '/' + encodeURIComponent(k)), { method: 'DELETE' }); } catch (e) {}
+        }
+        if (updated.length) {
+          try { refreshAllActiveViews(); } catch (e) {}
+          notifyOwner('📱 Datos actualizados por el QR del Club Paso\n' + updated.map(u => '• ' + u.c.name + ' (DNI ' + u.c.dni + '): ' + u.changes.join('; ')).join('\n'));
+        }
+        if (rejected.length) {
+          notifyOwner('⚠️ Club Paso: alguien quiso cambiar datos con un nombre que no coincide. No se cambió nada.\n' +
+            rejected.map(r => '• DNI ' + r.dni + ' · escribió "' + r.tried + '"').join('\n'));
         }
         if (added.length) {
           try { refreshAllActiveViews(); } catch (e) {}
@@ -159,18 +183,83 @@
     setInterval(processClubSignups, 20000);
 
     /* ---------- Ganadores del Club (sorteo y premio de fidelidad) ---------- */
-    function clubWinnersList() { if (!Array.isArray(config.clubWinners)) config.clubWinners = []; return config.clubWinners; }
-    function saveClubWinners() { saveData(KEYS.CONFIG, config); pushToCloud(); try { renderClubWinners(); } catch (e) {} }
+    // Cada ganador es un registro propio en la nube, así la caja y el dueño pueden tocarlos a la vez sin pisarse.
+    const WINNERS_KEY = 'paso_pos_winners_v1';
+    let clubWinnersArr = loadData(WINNERS_KEY, []);
+    if (!Array.isArray(clubWinnersArr)) clubWinnersArr = [];
+    // Pasa los ganadores guardados en versiones anteriores (dentro de la configuración) a sus registros propios.
+    function migrateLegacyWinners() {
+      const legacy = Array.isArray(config.clubWinners) ? config.clubWinners : [];
+      if (!legacy.length) return;
+      const ids = new Set(clubWinnersArr.map(w => String(w.id)));
+      legacy.forEach(w => { if (w && w.id && !ids.has(String(w.id))) { clubWinnersArr.push({ ...w, id: String(w.id) }); ids.add(String(w.id)); } });
+      config.clubWinners = [];
+      saveData(KEYS.CONFIG, config);
+      saveData(WINNERS_KEY, clubWinnersArr);
+    }
+    migrateLegacyWinners();
+    function clubWinnersList() { return clubWinnersArr.filter(w => w && w.kind !== 'pool'); }
+    function saveClubWinners() {
+      saveData(WINNERS_KEY, clubWinnersArr); pushToCloud();
+      try { renderClubWinners(); } catch (e) {}
+      try { updateWinnersBadge(); } catch (e) {}
+    }
     function prevYmOf(ym) { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 2, 1); return localYM(d); }
-    function recordRaffleWinners(winners) {
-      const list = clubWinnersList();
+    // Mes del sorteo: si se sortea en los primeros 10 días, cuenta como el mes anterior (el de las chances).
+    function raffleTargetYm(d) {
+      const now = d || new Date();
+      return now.getDate() <= 10 ? localYM(new Date(now.getFullYear(), now.getMonth() - 1, 1)) : localYM(now);
+    }
+    // Premios cargados antes del sorteo (se asignan solos a cada ganador).
+    function prizePlan() { const p = config.prizePlan && typeof config.prizePlan === 'object' ? config.prizePlan : {}; return { p1: p.p1 || '', p2: p.p2 || '', p3: p.p3 || '', fid: p.fid || '' }; }
+    function savePrizePlan() {
+      const v = id => String(document.getElementById(id)?.value || '').trim().slice(0, 120);
+      config.prizePlan = { p1: v('prize1Input'), p2: v('prize2Input'), p3: v('prize3Input'), fid: v('prizeFidInput') };
+      saveData(KEYS.CONFIG, config); pushToCloud();
+      showToast('✓ Premios del mes guardados');
+    }
+    function fillPrizePlanInputs() {
+      const p = prizePlan();
+      [['prize1Input', p.p1], ['prize2Input', p.p2], ['prize3Input', p.p3], ['prizeFidInput', p.fid]].forEach(([id, val]) => { const el = document.getElementById(id); if (el) el.value = val; });
+    }
+    // Participantes del sorteo. La primera vez se guarda una foto de las chances; si se rehace, se usa esa foto.
+    // Devuelve null si el dueño cancela.
+    function getRafflePoolForDraw() {
+      const ym = raffleTargetYm();
+      const prev = clubWinnersArr.filter(w => w && w.kind === 'sorteo' && w.ym === ym);
+      const snap = clubWinnersArr.find(w => w && w.kind === 'pool' && w.ym === ym);
+      if (prev.length) {
+        if (prev.some(w => w.delivered)) { showToast('Ya se entregó un premio del sorteo de ' + formatMonthLabelEs(ym) + ': no se puede rehacer', true); return null; }
+        if (!confirm('Ya hay ganadores del sorteo de ' + formatMonthLabelEs(ym) + '. ¿Rehacer el sorteo? Se reemplazan los ganadores y se usan las mismas chances del primer sorteo.')) return null;
+      }
+      let pool;
+      if (prev.length && snap && Array.isArray(snap.pool)) {
+        pool = snap.pool.map(x => ({ cust: customers.find(c => String(c.dni) === String(x.dni)) || { dni: x.dni, name: x.name }, chances: Number(x.chances || 0) })).filter(x => x.chances > 0);
+      } else {
+        pool = customers.map(c => ({ cust: c, chances: Math.max(0, Number(c.chances || 0)) })).filter(x => x.chances > 0);
+        if (pool.length) {
+          clubWinnersArr = clubWinnersArr.filter(w => !(w && w.kind === 'pool' && w.ym === ym));
+          clubWinnersArr.push({ id: 'pool-' + ym, kind: 'pool', ym, at: new Date().toISOString(), pool: pool.map(x => ({ dni: String(x.cust.dni), name: String(x.cust.name || ''), chances: x.chances })) });
+          // Se guardan solo las 3 últimas fotos.
+          const pools = clubWinnersArr.filter(w => w.kind === 'pool').sort((a, b) => String(b.ym).localeCompare(String(a.ym)));
+          const keep = new Set(pools.slice(0, 3).map(w => w.id));
+          clubWinnersArr = clubWinnersArr.filter(w => w.kind !== 'pool' || keep.has(w.id));
+          saveData(WINNERS_KEY, clubWinnersArr);
+        }
+      }
+      return { ym, pool };
+    }
+    function recordRaffleWinners(winners, ymArg) {
       const now = new Date();
-      // Se agregan del 3.º al 1.º para que en la lista (la más nueva arriba) se vea 1.º, 2.º y 3.º.
-      (winners || []).map((w, idx) => ({ w, idx })).reverse().forEach(({ w, idx }) => {
+      const ym = ymArg || raffleTargetYm(now);
+      const plan = prizePlan();
+      // Si se rehace el sorteo del mismo mes, se reemplazan los ganadores anteriores.
+      clubWinnersArr = clubWinnersArr.filter(w => !(w && w.kind === 'sorteo' && w.ym === ym));
+      (winners || []).forEach((w, idx) => {
         const c = w.cust || w;
         if (!c || !c.dni) return;
-        list.unshift({ id: String(generateUniqueNumericId()), kind: 'sorteo', ym: localYM(now), place: idx + 1, dni: String(c.dni), name: String(c.name || 'Cliente'),
-          label: 'Sorteo del ' + now.toLocaleDateString('es-AR'), prize: '', delivered: false, at: now.toISOString() });
+        clubWinnersArr.push({ id: String(generateUniqueNumericId()) + idx, kind: 'sorteo', ym, place: idx + 1, dni: String(c.dni), name: String(c.name || 'Cliente'),
+          label: 'Sorteo de ' + formatMonthLabelEs(ym) + ' (' + now.toLocaleDateString('es-AR') + ')', prize: plan['p' + (idx + 1)] || '', delivered: false, at: now.toISOString() });
       });
       saveClubWinners();
     }
@@ -183,32 +272,32 @@
       const ranked = computeRankingForYearMonth(prevYm);
       const pick = ranked.find(r => !before || String(r.dni) !== String(before.dni));
       if (!pick) { showToast('No hay socios con puntos en ' + formatMonthLabelEs(prevYm), true); return; }
-      list.unshift({ id: String(generateUniqueNumericId()), kind: 'fidelidad', ym: prevYm, place: 1, dni: String(pick.dni), name: pick.name,
-        label: 'Fidelidad ' + formatMonthLabelEs(prevYm) + ' · ' + pick.monthPoints + ' pts', prize: '', delivered: false, at: new Date().toISOString() });
+      clubWinnersArr.push({ id: String(generateUniqueNumericId()), kind: 'fidelidad', ym: prevYm, place: 1, dni: String(pick.dni), name: pick.name,
+        label: 'Fidelidad ' + formatMonthLabelEs(prevYm) + ' · ' + pick.monthPoints + ' pts', prize: prizePlan().fid || '', delivered: false, at: new Date().toISOString() });
       saveClubWinners();
       showToast('🏆 Ganador de fidelidad: ' + pick.name + (before && ranked[0] && String(ranked[0].dni) === String(before.dni) ? ' (el 1.º ya ganó el mes pasado)' : ''));
     }
     function setWinnerPrize(id, text) {
-      const w = clubWinnersList().find(x => x.id === String(id)); if (!w) return;
+      const w = clubWinnersArr.find(x => x.id === String(id)); if (!w) return;
       w.prize = String(text || '').slice(0, 120); saveClubWinners();
     }
     function toggleWinnerDelivered(id, on) {
-      const w = clubWinnersList().find(x => x.id === String(id)); if (!w) return;
-      w.delivered = Boolean(on); w.deliveredAt = on ? new Date().toISOString() : null; saveClubWinners();
+      const w = clubWinnersArr.find(x => x.id === String(id)); if (!w) return;
+      w.delivered = Boolean(on); w.deliveredAt = on ? new Date().toISOString() : null; if (on) w.deliveredBy = 'Dueño'; saveClubWinners();
     }
     function removeClubWinner(id) {
       if (!confirm('¿Quitar este ganador del registro?')) return;
-      config.clubWinners = clubWinnersList().filter(x => x.id !== String(id)); saveClubWinners();
+      clubWinnersArr = clubWinnersArr.filter(x => x.id !== String(id)); saveClubWinners();
     }
     function renderClubWinners() {
       const box = document.getElementById('clubWinnersBox');
       if (!box) return;
-      const list = clubWinnersList().slice(0, 40);
+      const list = clubWinnersList().sort((a, b) => String(b.ym).localeCompare(String(a.ym)) || (a.kind === b.kind ? a.place - b.place : (a.kind === 'sorteo' ? -1 : 1))).slice(0, 40);
       const medal = p => p === 1 ? '🥇' : (p === 2 ? '🥈' : '🥉');
       box.innerHTML = list.length ? list.map(w => `
         <div style="display:flex; gap:8px; align-items:center; padding:7px 0; border-bottom:1px solid rgba(255,255,255,0.06); flex-wrap:wrap;">
           <span style="font-size:1.1rem;">${w.kind === 'fidelidad' ? '🏆' : medal(w.place)}</span>
-          <div style="flex:1; min-width:150px;"><strong>${escapeHtml(w.name)}</strong><div style="font-size:0.74rem; color:#a1a1aa;">${escapeHtml(w.label || '')}${w.kind === 'sorteo' ? ' · ' + w.place + '.º puesto' : ''}</div></div>
+          <div style="flex:1; min-width:150px;"><strong>${escapeHtml(w.name)}</strong><div style="font-size:0.74rem; color:#a1a1aa;">${escapeHtml(w.label || '')}${w.kind === 'sorteo' ? ' · ' + w.place + '.º puesto' : ''}${w.notifiedAt && !w.delivered ? ' · <span style="color:#34d399;">✓ avisado</span>' : ''}${w.delivered && w.deliveredBy ? ' · entregó: ' + escapeHtml(w.deliveredBy) : ''}</div></div>
           <input class="input-ctrl" style="flex:1; min-width:140px; padding:6px 8px; font-size:0.8rem;" placeholder="Premio (ej. tabla de asado)" value="${escapeHtml(w.prize || '')}" onchange="setWinnerPrize('${escAttr(w.id)}', this.value)"/>
           <label style="font-size:0.78rem; display:flex; align-items:center; gap:4px; white-space:nowrap;"><input type="checkbox" ${w.delivered ? 'checked' : ''} onchange="toggleWinnerDelivered('${escAttr(w.id)}', this.checked)"/> Entregado</label>
           <button class="btn" style="padding:3px 8px; font-size:0.72rem;" onclick="removeClubWinner('${escAttr(w.id)}')" title="Quitar">✕</button>

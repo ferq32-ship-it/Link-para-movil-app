@@ -141,9 +141,9 @@
         raffleAnimTimer = null;
       }
 
-      const pool = customers
-        .map(c => ({ cust: c, chances: Math.max(0, Number(c.chances || 0)) }))
-        .filter(x => x.chances > 0);
+      const drawInfo = getRafflePoolForDraw();
+      if (!drawInfo) return;
+      const pool = drawInfo.pool;
 
       if (pool.length === 0) {
         box.innerHTML = `<span style="color:#fca5a5;">⚠️ No hay clientes con chances acumuladas todavía. Revisá el monto configurado para sumar chances.</span>`;
@@ -173,7 +173,7 @@
       }
 
       lastDrawnRaffleWinners = winners;
-      try { recordRaffleWinners(winners); } catch (e) {}
+      try { recordRaffleWinners(winners, drawInfo.ym); } catch (e) {}
       const medals = ['🥇 1.er Lugar', '🥈 2.do Lugar', '🥉 3.er Lugar'];
       const lockedWinners = [];
 

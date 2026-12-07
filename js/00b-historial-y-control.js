@@ -106,7 +106,7 @@
       const dStart = new Date(dy, dm - 1, dd).getTime(), dEnd = new Date(dy, dm - 1, dd + 1).getTime();
       const byCode = new Map(products.map(p => [String(p.code), p]));
       sales.forEach(s => {
-        if (!s || s.entryType === 'SHIFT_CLOSE' || !s.isoDate) return;
+        if (!s || s.entryType || !s.isoDate) return;   // cierres y regalos no son ventas
         const ts = Date.parse(s.isoDate);
         if (!(ts >= dStart && ts < dEnd)) return;
         out.n++;
@@ -170,7 +170,7 @@
     // Al abrir: arma el historial con las ventas que ya existían en este equipo.
     function ensureDailyBackfill() {
       const days = new Set();
-      sales.forEach(s => { if (s && s.entryType !== 'SHIFT_CLOSE' && s.isoDate) days.add(localDateStamp(s.isoDate)); });
+      sales.forEach(s => { if (s && !s.entryType && s.isoDate) days.add(localDateStamp(s.isoDate)); });
       days.forEach(day => {
         const { stats, learned } = computeDayFromSales(day);
         const cur = dailyStats[day];
@@ -385,7 +385,7 @@
         for (let d = new Date(first); d <= today; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) keys.push(localDateStamp(d));
       } else if (period === 'all') {
         keys = Object.keys(dailyStats);
-        sales.forEach(s => { if (s && s.isoDate && s.entryType !== 'SHIFT_CLOSE') { const k = localDateStamp(s.isoDate); if (!keys.includes(k)) keys.push(k); } });
+        sales.forEach(s => { if (s && s.isoDate && !s.entryType) { const k = localDateStamp(s.isoDate); if (!keys.includes(k)) keys.push(k); } });
       } else return null;
       const out = { tot: 0, cash: 0, qr: 0, tk: 0, firstDay: null };
       keys.forEach(k => {
@@ -479,7 +479,7 @@
 
     /* ---------- Anular una venta (devuelve el stock y descuenta de las ventas) ---------- */
     function voidSale(id) {
-      const orig = sales.find(s => s && String(s.id) === String(id) && s.entryType !== 'SHIFT_CLOSE');
+      const orig = sales.find(s => s && String(s.id) === String(id) && !s.entryType);
       if (!orig || orig.voidedBy || orig.voidOf) { showToast('Esa venta ya no se puede anular', true); return; }
       const reasonRaw = prompt('Motivo de la anulación (obligatorio):');
       if (reasonRaw === null) return;
@@ -528,6 +528,17 @@
             c.monthStats[ym].purchases = Math.max(0, Number(c.monthStats[ym].purchases || 0) - 1);
             c.monthStats[ym].points = Math.max(0, Number(c.monthStats[ym].points || 0) - Number(orig.pointsEarned || 0));
           }
+          // Lo anulado tampoco cuenta para los productos que más compra.
+          if (c.productStats && typeof c.productStats === 'object') {
+            (orig.items || []).forEach(it => {
+              const k = it.code || it.name;
+              const ps = k && c.productStats[k];
+              if (!ps) return;
+              ps.qty = Math.max(0, Number(ps.qty || 0) - Number(it.qty || 0));
+              ps.times = Math.max(0, Number(ps.times || 0) - 1);
+              if (ps.qty <= 0) delete c.productStats[k];
+            });
+          }
           saveData(KEYS.CUSTOMERS, customers);
         }
       }
@@ -549,7 +560,9 @@
       RESTA_CANTIDAD: 'Cantidad reducida en el carrito',
       COMPRA_CANCELADA: 'Compra cancelada',
       VENTA_ANULADA: 'Venta anulada',
-      RETIRO_CAJA: 'Retiro de caja'
+      RETIRO_CAJA: 'Retiro de caja',
+      QR_CONFIRMADO_A_MANO: 'QR confirmado a mano',
+      MP_PAGO_SIN_VENTA: 'Pago QR sin venta'
     };
     function renderMobileReview() {
       const host = document.getElementById('mobReviewBox');
@@ -597,7 +610,7 @@
     }
     // Resumen del turno abierto, con las mismas cuentas que usa el cierre de turno.
     function computeOpenShift() {
-      const rows = filterSalesByPeriod('shift').filter(s => s && s.entryType !== 'SHIFT_CLOSE');
+      const rows = filterSalesByPeriod('shift').filter(s => s && !s.entryType);
       let cash = 0;
       rows.forEach(s => {
         if (s.paymentMethod === 'Efectivo') cash += Number(s.total || 0);

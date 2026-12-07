@@ -8,6 +8,7 @@
       const cutoff7d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6).getTime();
 
       return sales.filter(s => {
+        if (s.entryType === 'GIFT') return false;   // los regalos no son ventas (se ven aparte en el historial)
         if (s.entryType === 'SHIFT_CLOSE') {
           if (period === 'shift') return false;
           if (period === 'today') return s.dateStr === todayStr;
@@ -52,8 +53,10 @@
       if (activeSalesFilter === 'all') document.getElementById('filterAll')?.classList.add('btn-white');
 
       const rawPeriodRows = filterSalesByPeriod(activeSalesFilter);
-      const salesOnly = rawPeriodRows.filter(s => s.entryType !== 'SHIFT_CLOSE');
-      const historyRows = activeSalesFilter === 'shift' ? salesOnly : getHistoryEntriesForPeriod(activeSalesFilter);
+      const salesOnly = rawPeriodRows.filter(s => !s.entryType);
+      const historyRows = activeSalesFilter === 'shift'
+        ? getHistoryEntriesForPeriod('shift').filter(s => s.entryType !== 'SHIFT_CLOSE')
+        : getHistoryEntriesForPeriod(activeSalesFilter);
 
       let sumTotal = 0, sumCash = 0, sumQr = 0;
       salesOnly.forEach(s => {
@@ -127,6 +130,22 @@
           return;
         }
 
+        if (s.entryType === 'GIFT') {
+          // Regalo de cumpleaños: resaltado en verde flúor, a $0, no suma a las ventas ni a la caja.
+          tr.style.background = 'rgba(57, 255, 20, 0.16)';
+          tr.style.borderLeft = '4px solid #39ff14';
+          const giftNames = (s.items || []).map(i => escapeHtml(i.name)).join(', ');
+          tr.innerHTML = `
+            <td>${s.dateStr}</td>
+            <td style="font-variant-numeric:tabular-nums;">${s.timeStr}</td>
+            <td><strong style="color:#39ff14;">🎁 REGALO DE CUMPLEAÑOS</strong><div style="font-size:0.86rem; margin-top:2px;">Se le regaló a ${escapeHtml(s.customerName || 'un socio')} ${giftNames} por su cumpleaños.</div></td>
+            <td>${s.customerName ? `<span class="badge badge-pts">${escapeHtml(s.customerName)}</span>` : '—'}</td>
+            <td><span class="badge" style="background:rgba(57,255,20,0.18); color:#39ff14; border:1px solid #39ff14;">Regalo</span></td>
+            <td style="font-weight:800; color:#39ff14;">$ 0</td>
+          `;
+          tbody.appendChild(tr);
+          return;
+        }
         const itemsSummary = (s.items || []).map(i => `${i.qty}x ${escapeHtml(i.name)}`).join(', ');
         let badgeHtml = '';
         if (s.paymentMethod === 'Efectivo') {
@@ -548,6 +567,11 @@
       }
       const rows = [['Tipo', 'Fecha', 'Horario', 'Detalle / Aclaracion', 'Cliente / Responsable', 'DNI', 'Puntos Sumados', 'Medio de Pago', 'Efectivo', 'QR/Transferencia', 'Total']];
       rowsToExport.forEach(s => {
+        if (s.entryType === 'GIFT') {
+          const det = 'REGALO DE CUMPLEAÑOS - ' + (s.items || []).map(i => i.name).join(', ');
+          rows.push(['Regalo', s.dateStr || '', s.timeStr || '', `"${det.replace(/"/g, '""')}"`, `"${String(s.customerName || '').replace(/"/g, '""')}"`, s.customerDni || '', 0, 'Regalo', 0, 0, 0]);
+          return;
+        }
         if (s.entryType === 'SHIFT_CLOSE') {
           const outsTxt = Array.isArray(s.outflows) && s.outflows.length > 0
             ? ' | Retiros: ' + s.outflows.map(o => `${o.reason} (-$${o.amount})`).join(', ')
@@ -906,13 +930,19 @@
 
     function downloadFullBackup() {
       const backupObj = {
-        app: 'PasoPOS_v7',
+        app: 'PasoPOS_v16',
         exportedAt: new Date().toISOString(),
         folders,
         products,
         stockMovements,
         deletedProductCodes,
         sales,
+        cashOutflows,
+        purchaseOrders,
+        productBatches,
+        clubWinners: clubWinnersArr,
+        ownerNotes,
+        shiftCutoffId,
         auditLogs,
         customers,
         rewards,
@@ -935,13 +965,12 @@
     async function executeBusinessDataReset() {
       const pin = (document.getElementById('resetAdminPin')?.value || '').trim();
       const phrase = (document.getElementById('resetConfirmWord')?.value || '').trim();
-      const pcClosed = Boolean(document.getElementById('resetPcClosed')?.checked);
       const status = document.getElementById('resetStatus');
       const setStatus = msg => { if (status) status.textContent = msg; };
       if (isSecretLocked('pin')) { setStatus('Demasiados intentos. Esperá un momento.'); return; }
       if (!checkAdminPin(pin)) { setStatus('PIN incorrecto. No se modificó ningún dato.'); showToast('PIN incorrecto', true); return; }
-      if (phrase !== 'REINICIAR' || !pcClosed) { setStatus('Falta escribir REINICIAR y confirmar que la PC está cerrada.'); return; }
-      if (!confirm('ÚLTIMA CONFIRMACIÓN: se borrarán los registros de prueba del celular y de Firebase. Productos, stock, precios, costos, proveedores y configuración se conservan. ¿Continuar?')) return;
+      if (phrase !== 'REINICIAR') { setStatus('Falta escribir REINICIAR para confirmar.'); return; }
+      if (!confirm('ÚLTIMA CONFIRMACIÓN: se borrarán los registros de prueba de todos los equipos y de Firebase. Productos, stock, precios, costos, proveedores y configuración se conservan. ¿Continuar?')) return;
       if (!confirm('¿Estás seguro? Esta operación no se puede deshacer sin restaurar la copia de seguridad.')) return;
 
       const endpoint = await getFirebaseEndpointAsync();
@@ -962,13 +991,21 @@
           window.__resetStamp = new Date().toISOString();
           const rr = await fbJson('PATCH', '', {
             sales: null, cashOutflows: null, auditLogs: null, stockMovements: null, customers: null, redemptions: null, orders: null, batches: null,
+            winners: null, notes: null,
             'meta/resetAt': window.__resetStamp, 'meta/shiftCutoffId': 0, 'meta/updatedAt': { '.sv': 'timestamp' }
           });
           if (!rr.ok) throw new Error('No se pudo guardar el reinicio en Firebase (HTTP ' + rr.status + ').');
         }
 
+        // Buzón del QR: se vacía para que no vuelva a crear socios de prueba.
+        if (endpoint) { try { await fetchT(fbRawUrl(CLUB_MAILBOX), { method: 'DELETE' }); } catch (e) {} }
         // Clear local historical/test data only after cloud write succeeds.
         await resetDailyHistory(window.__resetStamp || new Date().toISOString());
+        clubWinnersArr.length = 0; ownerNotes.length = 0;
+        saveData(WINNERS_KEY, clubWinnersArr); saveData(NOTES_KEY, ownerNotes);
+        config.clubWinners = []; config.prizePlan = {};
+        // Las etiquetas pendientes de prueba se dan por impresas.
+        products.forEach(p => { if (p) p.labelPrice = Number(p.price || 0); });
         resetSyncBookkeeping(window.__resetStamp || '');
         sales = [];
         cashOutflows = [];
@@ -993,12 +1030,12 @@
         renderShiftCashOutList();
         document.getElementById('resetAdminPin').value = '';
         document.getElementById('resetConfirmWord').value = '';
-        document.getElementById('resetPcClosed').checked = false;
-        setStatus('✅ Reinicio completado. La PC debe seguir cerrada. Revisá la base desde el celular y recién entonces volvé a abrir la PC.');
+        setStatus('✅ Reinicio completado. La otra pantalla (caja o celular) se limpia sola en cuanto se conecta.');
+        setTimeout(() => { try { pushToCloud(); } catch (e) {} }, 300);
         showToast('✓ Datos de prueba reiniciados');
       } catch (err) {
         console.error('Error en reinicio de datos PASO:', err);
-        setStatus('❌ Reinicio no confirmado: ' + (err.message || 'error desconocido') + ' No abras la PC hasta revisar el estado de Firebase.');
+        setStatus('❌ Reinicio no confirmado: ' + (err.message || 'error desconocido') + ' Revisá la conexión y volvé a intentarlo.');
         showToast('No se pudo completar el reinicio', true);
       } finally {
         maintenanceResetInProgress = false;
@@ -1034,6 +1071,13 @@
           redemptions = Array.isArray(data.redemptions) ? data.redemptions : [];
           promos = Array.isArray(data.promos) ? data.promos : DEFAULT_PROMOS;
           config = configFromBackup(data.config);
+          if (Array.isArray(data.cashOutflows)) { cashOutflows = data.cashOutflows; saveData(KEYS.CASHOUTS, cashOutflows); }
+          if (Array.isArray(data.purchaseOrders)) { purchaseOrders.length = 0; data.purchaseOrders.forEach(o => purchaseOrders.push(o)); saveData(ORDERS_KEY, purchaseOrders); }
+          if (Array.isArray(data.productBatches)) { productBatches.length = 0; data.productBatches.forEach(b => productBatches.push(b)); saveData(BATCHES_KEY, productBatches); }
+          if (Array.isArray(data.clubWinners)) { clubWinnersArr.length = 0; data.clubWinners.forEach(w => clubWinnersArr.push(w)); saveData(WINNERS_KEY, clubWinnersArr); }
+          if (Array.isArray(data.ownerNotes)) { ownerNotes.length = 0; data.ownerNotes.forEach(n => ownerNotes.push(n)); saveData(NOTES_KEY, ownerNotes); }
+          if (Number(data.shiftCutoffId) > Number(shiftCutoffId || 0)) { shiftCutoffId = Number(data.shiftCutoffId); localStorage.setItem(SHIFT_CUTOFF_KEY, String(shiftCutoffId)); }
+          try { migrateLegacyWinners(); } catch (e) {}
           if (data.dailyStats && typeof data.dailyStats === 'object') {
             Object.entries(data.dailyStats).forEach(([k, v]) => {
               if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !v) return;

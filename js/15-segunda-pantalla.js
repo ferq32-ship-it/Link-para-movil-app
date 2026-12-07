@@ -217,13 +217,22 @@
       } else {
         loyBadge.classList.remove('visible');
       }
+      // Renglón chico: "Te faltan $X para otra chance" (solo socios y solo si falta poco).
+      const hint = document.getElementById('custChanceHint');
+      if (hint) {
+        const need = state.customerInfo ? Number(state.customerInfo.chanceNeed || 0) : 0;
+        if (need > 0 && !state.qrActive && !state.cardActive) {
+          hint.textContent = `🎟️ Te faltan ${formatMoney(need)} para sumar otra chance del sorteo`;
+          hint.style.display = 'block';
+        } else hint.style.display = 'none';
+      }
 
       const cardBox = document.getElementById('custCardCard');
       if (cardBox) {
-        if (state.cardActive) {
-          document.getElementById('custCardAmount').textContent = formatMoney(state.cardAmount || total);
-          cardBox.classList.add('visible');
-        } else cardBox.classList.remove('visible');
+        // Se oculta y se muestra desde acá (no depende de la hoja de estilos).
+        const showCard = !!state.cardActive && total > 0;
+        cardBox.classList.toggle('visible', showCard);
+        cardBox.style.display = showCard ? 'flex' : 'none';
       }
       const qrCard = document.getElementById('custQrCard');
       const qrAmtLabel = document.getElementById('custQrAmountLabel');

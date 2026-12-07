@@ -214,6 +214,8 @@
     let lastSyncedAt = Number(loadData(KEYS.LAST_SYNC, 0));
 
     let cart = [];
+    // Últimos productos pasados (para "Quitar último" con la tecla Supr).
+    let lastScanStack = [];
     let selectedCustomerDni = null;
     let qrActive = false;
     let qrDisplayAmount = null;

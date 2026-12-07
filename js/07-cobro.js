@@ -492,6 +492,7 @@
         earnedPoints = calculateEarnedPoints(total);
         const chanceStep = Number(config.chanceStepPesos || 0);
         const earnedChances = chanceStep > 0 ? Math.floor(Number(total || 0) / chanceStep) : 0;
+        rolloverCustomerChances(cust, localYM(now));
         cust.points = Number(cust.points || 0) + earnedPoints;
         cust.chances = Number(cust.chances || 0) + earnedChances;
         cust.visits = Number(cust.visits || 0) + 1;
@@ -564,6 +565,7 @@
       pushToCloud();
 
       cart = [];
+      lastScanStack = [];
       selectedCustomerDni = null;
       qrActive = false;
       qrDisplayAmount = null;

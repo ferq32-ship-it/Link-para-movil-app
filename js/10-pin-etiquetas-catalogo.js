@@ -272,6 +272,8 @@
       document.getElementById('pesosPerPointInput').value = config.pesosPerPoint || 100;
       if (document.getElementById('chanceStepPesosInput')) {
         document.getElementById('chanceStepPesosInput').value = config.chanceStepPesos !== undefined ? config.chanceStepPesos : 10000;
+        const hm = document.getElementById('chanceHintMaxInput');
+        if (hm) hm.value = config.chanceHintMax !== undefined ? config.chanceHintMax : 2000;
       }
       if (document.getElementById('birthdayMinSpendInput')) {
         document.getElementById('birthdayMinSpendInput').value = config.birthdayMinMonthlySpend !== undefined ? config.birthdayMinMonthlySpend : 30000;

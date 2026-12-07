@@ -11,6 +11,8 @@
       const bdayMin = Number(document.getElementById('birthdayMinSpendInput')?.value || 30000);
       config.pesosPerPoint = val;
       config.chanceStepPesos = chanceStep >= 0 ? chanceStep : 10000;
+      const hintRaw = document.getElementById('chanceHintMaxInput')?.value;
+      if (hintRaw !== undefined) { const hm = Number(hintRaw); config.chanceHintMax = hm >= 0 ? Math.round(hm) : 2000; }
       config.birthdayMinMonthlySpend = bdayMin >= 0 ? bdayMin : 30000;
       saveData(KEYS.CONFIG, config);
       pushToCloud();
@@ -22,24 +24,16 @@
     function adjustCustomerChances(dni, delta) {
       const c = customers.find(x => String(x.dni) === String(dni));
       if (!c) return;
+      rolloverCustomerChances(c);
       c.chances = Math.max(0, Number(c.chances || 0) + Number(delta || 0));
       saveData(KEYS.CUSTOMERS, customers);
       pushToCloud();
       renderAdminCustomers();
     }
 
+    // Desde la v18 las chances se reinician solas al empezar cada mes (con la chance gratis).
     function resetAllCustomerChances() {
-      if (!confirm('¿Reiniciar las chances para el sorteo del nuevo mes? Cada socio arranca con 1 chance gratis.')) return;
-      const ymNow = localYM(new Date());
-      customers.forEach(c => { c.chances = 1; c.freeChanceYM = ymNow; });
-      saveData(KEYS.CUSTOMERS, customers);
-      pushToCloud();
-      renderAdminCustomers();
-      const resBox = document.getElementById('monthlyRaffleResultsBox');
-      if (resBox) {
-        resBox.innerHTML = `<span style="color:#34d399;">✓ Chances reiniciadas: cada socio arranca el mes con 1 chance gratis.</span>`;
-      }
-      showToast('✓ Chances de todos los clientes reiniciadas');
+      showToast('Las chances se reinician solas el día 1 de cada mes, con 1 chance gratis para cada socio.');
     }
 
     let lastDrawnRaffleWinners = [];
@@ -133,47 +127,34 @@
       raffleSparksAnimId = requestAnimationFrame(step);
     }
 
-    function runWeightedMonthlyRaffle() {
+    // Muestra el sorteo del mes (el que ya se hizo solo al cerrar el mes) o lo hace si todavía no se hizo.
+    // redo = true: rehacer (solo si no se entregó ningún premio de ese sorteo).
+    function runWeightedMonthlyRaffle(redo) {
       const box = document.getElementById('monthlyRaffleResultsBox');
       if (!box) return;
       if (raffleAnimTimer) {
         clearTimeout(raffleAnimTimer);
         raffleAnimTimer = null;
       }
-
-      const drawInfo = getRafflePoolForDraw();
-      if (!drawInfo) return;
-      const pool = drawInfo.pool;
-
-      if (pool.length === 0) {
-        box.innerHTML = `<span style="color:#fca5a5;">⚠️ No hay clientes con chances acumuladas todavía. Revisá el monto configurado para sumar chances.</span>`;
-        return;
-      }
-
-      const namePool = customers.map(c => c.name || 'Cliente').filter(Boolean);
-      const totalChancesAll = pool.reduce((acc, x) => acc + x.chances, 0);
-      const remaining = [...pool];
-      const winners = [];
-
-      while (winners.length < 3 && remaining.length > 0) {
-        const totalRem = remaining.reduce((acc, x) => acc + x.chances, 0);
-        let r = Math.random() * totalRem;
-        let pickedIdx = remaining.length - 1;
-        for (let i = 0; i < remaining.length; i++) {
-          r -= remaining[i].chances;
-          if (r <= 0) {
-            pickedIdx = i;
-            break;
-          }
+      const ymTarget = raffleTargetYm();
+      let winners;
+      if (!redo && raffleWinnersOf(ymTarget).length) {
+        winners = raffleWinnersForShow(ymTarget);
+      } else {
+        const curYm = localYM(new Date());
+        if (!redo && ymTarget === curYm && !confirm('El sorteo de ' + formatMonthLabelEs(curYm) + ' se hace solo el día 1 del mes que viene.\n\nSi sorteás ahora, estos ganadores quedan como los oficiales del mes. ¿Sortear igual?')) return;
+        const drawInfo = getRafflePoolForDraw();
+        if (!drawInfo) return;
+        const pool = drawInfo.pool;
+        if (pool.length === 0) {
+          box.innerHTML = `<span style="color:#fca5a5;">⚠️ No hay socios con chances en ${escapeHtml(formatMonthLabelEs(drawInfo.ym))}.</span>`;
+          return;
         }
-        const chosen = remaining[pickedIdx];
-        const pctShare = totalChancesAll > 0 ? ((chosen.chances / totalChancesAll) * 100).toFixed(1) : '0.0';
-        winners.push({ ...chosen, pctShare });
-        remaining.splice(pickedIdx, 1);
+        winners = drawRaffleWinners(pool);
+        try { recordRaffleWinners(winners, drawInfo.ym); } catch (e) {}
       }
-
+      const namePool = customers.map(c => c.name || 'Cliente').filter(Boolean);
       lastDrawnRaffleWinners = winners;
-      try { recordRaffleWinners(winners, drawInfo.ym); } catch (e) {}
       const medals = ['🥇 1.er Lugar', '🥈 2.do Lugar', '🥉 3.er Lugar'];
       const lockedWinners = [];
 
@@ -251,23 +232,25 @@
 
       spinDeceleratingSlot(0, () => {
         runSimpleSparksOverlay('raffleSparksCanvas', 3500);
+        const ws = raffleWinnersOf(ymTarget);
+        if (ws.length && !ws.some(w => w.delivered)) {
+          box.insertAdjacentHTML('beforeend', `<div style="margin-top:10px; font-size:0.78rem; color:#a1a1aa;">Sorteo de ${escapeHtml(formatMonthLabelEs(ymTarget))}. <button class="btn" type="button" style="padding:3px 9px; font-size:0.74rem;" onclick="runWeightedMonthlyRaffle(true)">↺ Rehacer sorteo</button></div>`);
+        }
         showToast(`🎲 Sorteo completado (${winners.length} ganador${winners.length === 1 ? '' : 'es'})`);
       });
     }
 
     async function downloadVerticalRaffleVideo() {
-      const pool = customers
-        .map(c => ({ cust: c, chances: Math.max(0, Number(c.chances || 0)) }))
-        .filter(x => x.chances > 0);
-      if (pool.length === 0) {
-        showToast('No hay clientes con chances para generar el video', true);
-        return;
-      }
-
-      let winners = lastDrawnRaffleWinners;
-      if (!winners || winners.length === 0) {
+      // El video usa los ganadores ya sorteados (no se vuelve a sortear).
+      const ymTarget = raffleTargetYm();
+      let winners = raffleWinnersForShow(ymTarget);
+      if (!winners.length) {
         runWeightedMonthlyRaffle();
-        winners = lastDrawnRaffleWinners;
+        winners = raffleWinnersForShow(ymTarget);
+      }
+      if (!winners.length) {
+        showToast('No hay ganadores del sorteo de ' + formatMonthLabelEs(ymTarget) + ' para el video', true);
+        return;
       }
 
       if (typeof MediaRecorder === 'undefined') {

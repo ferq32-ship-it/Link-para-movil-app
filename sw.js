@@ -1,6 +1,6 @@
 /* Service worker de Paso POS: permite abrir la caja sin internet.
    Con internet siempre toma la versión más nueva; sin internet usa la guardada. */
-const CACHE = 'paso-pos-v17';
+const CACHE = 'paso-pos-v18';
 const ARCHIVOS = [
   "./",
   "./index.html",
@@ -31,6 +31,8 @@ const ARCHIVOS = [
   "./js/16-camara-movil.js",
   "./js/17-ventanas-y-lector.js",
   "./js/18-tarjeta-y-control.js",
+  "./js/19-club-mes.js",
+  "./js/20-espera-y-ultimo.js",
   "./paso-icon-192.png",
   "./paso-icon-512.png"
 ];

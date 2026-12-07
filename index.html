@@ -83,6 +83,7 @@
 </header>
 <main class="pos-grid">
 <section class="left-col">
+<div id="clubCloseBanner" style="display:none;"></div>
 <div id="ownerNotesBanner" style="display:none;"></div>
 <div class="scanner-box">
 <div style="display:flex; flex-direction:column; gap:2px; min-width:92px;">
@@ -110,9 +111,14 @@
 <div class="cart-panel">
 <div class="cart-header">
 <h2>Detalle de compra actual</h2>
+<div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+<button class="btn" id="btnHeldSales" onclick="openHeldSalesModal()" style="display:none;" title="Compras guardadas a un costado para retomar" type="button">⏸ En espera (<span id="heldSalesCount">0</span>)</button>
+<button class="btn" id="btnUndoLast" onclick="undoLastScan()" style="display:none;" title="Quitar el último producto que se pasó (tecla Supr)" type="button">↶ Quitar último (Supr)</button>
+<button class="btn btn-amber" id="btnHoldSale" onclick="holdCurrentSale()" style="display:none;" title="Guardar esta compra a un costado y atender al siguiente" type="button">⏸ Venta en espera</button>
 <button class="btn btn-red" id="btnClearCart" onclick="clearCart()" style="display:none;">
               Cancelar Compra
             </button>
+</div>
 </div>
 <div class="cart-table-wrap">
 <table>
@@ -236,6 +242,7 @@
 <span class="sync-pill" id="mobSyncBadge">💻 Local</span>
 <span id="mobLastUpdate" style="font-size:0.75rem; color:#71717a;">Actualizado recién</span>
 </div>
+<div id="mobPrizesWarn"></div>
 <div class="mob-card" style="margin-bottom:12px;">
 <strong style="font-size:0.9rem;">📝 Nota para la caja</strong>
 <div style="display:flex; gap:8px; margin-top:8px;">
@@ -430,15 +437,15 @@
 <div class="cust-loyalty-badge" id="custLoyaltyBadge">
             🎯 Cliente: 0 pts
           </div>
+<div id="custChanceHint" style="display:none; margin-top:8px; font-size:1.05rem; font-weight:600; color:#fde68a; text-align:center;"></div>
 <div class="cust-qr-sub" id="custQrAmountLabel">Monto a transferir por QR: $ 0</div>
 <div class="cust-qr-card" id="custQrCard">
 <div id="custQrContainer"></div>
 <div class="cust-qr-hint">Escaneá con Mercado Pago o MODO</div>
 </div>
-<div class="cust-card-card" id="custCardCard">
+<div class="cust-card-card" id="custCardCard" style="display:none;">
 <div style="font-size:3.2rem;">💳</div>
 <div class="cust-card-title">Pagá con tarjeta en el posnet</div>
-<div class="cust-card-price">Precio de contado: <strong id="custCardAmount">$ 0</strong></div>
 <div class="cust-card-note">En 1 pago, sin recargo.<br/>En cuotas, el interés lo cobra la tarjeta: lo ves en el posnet antes de confirmar.</div>
 </div>
 </div>
@@ -1044,6 +1051,8 @@
 <input class="input-ctrl" id="pesosPerPointInput" style="width:76px; text-align:center; font-weight:700;" type="number" value="100"/>
 <span style="font-size:0.82rem; color:#34d399;">· 1 chance / $</span>
 <input class="input-ctrl" id="chanceStepPesosInput" style="width:92px; text-align:center; font-weight:700;" type="number" value="10000"/>
+<span style="font-size:0.82rem; color:#fde68a;" title="En la pantalla del cliente aparece un renglón chico: Te faltan $X para sumar otra chance. 0 = no mostrarlo.">· Aviso "te faltan" si faltan hasta $</span>
+<input class="input-ctrl" id="chanceHintMaxInput" style="width:84px; text-align:center; font-weight:700;" title="0 = no mostrar el aviso" type="number" value="2000"/>
 <span style="font-size:0.82rem; color:#38bdf8;">· Mín. cumple $</span>
 <input class="input-ctrl" id="birthdayMinSpendInput" style="width:94px; text-align:center; font-weight:700;" type="number" value="30000"/>
 <button class="btn btn-amber" onclick="savePointsRule()">Guardar</button>
@@ -1076,10 +1085,14 @@
 <input id="custMonthPicker" type="hidden" value=""/>
 <button class="btn btn-white" id="btnRankCurrentMonth" onclick="selectRankingMonthMode('current')" style="padding:4px 9px; font-size:0.76rem;" type="button">Mes Actual</button>
 <button class="btn" id="btnRankPrevMonth" onclick="selectRankingMonthMode('prev')" style="padding:4px 9px; font-size:0.76rem;" type="button">Mes Anterior</button>
-<button class="btn btn-amber" onclick="openPrevMonthWinnersModal()" style="padding:4px 9px; font-size:0.76rem;" title="Ver pantallita del mes cerrado para entregar premios" type="button">🎁 Premios Mes Cerrado</button>
 </div>
 </div>
 <div id="monthlyTopCustomersBox" style="font-size:0.84rem; color:#e4e4e7;"></div>
+<div style="margin-top:10px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+<span style="font-size:0.78rem; color:#fde68a; font-weight:700;">🏆 Premio para el 1.º del ranking de <span id="prizeFidMonthLabel"></span>:</span>
+<input class="input-ctrl" id="prizeFidInput" placeholder="Ej: tabla de asado" style="flex:1; min-width:150px; padding:6px 8px; font-size:0.82rem;" type="text"/>
+<button class="btn btn-amber" onclick="savePrizePlan()" style="padding:5px 11px; font-size:0.8rem;" type="button">Guardar</button>
+</div>
 </div>
 </div>
 <div style="background:#120d1d; border:1px solid rgba(139,92,246,0.5); padding:14px 16px; border-radius:12px; margin-bottom:14px;">
@@ -1092,33 +1105,32 @@
 </div>
 <div style="display:flex; gap:8px; flex-wrap:wrap;">
 <button class="btn btn-mix" onclick="runWeightedMonthlyRaffle()" style="padding:7px 13px; font-size:0.84rem;">
-                🎲 Sortear 3 Ganadores
+                🎲 Ver / Sortear 3 Ganadores
               </button>
 <button class="btn btn-green" id="btnDownloadRaffleVideo" onclick="downloadVerticalRaffleVideo()" style="padding:7px 12px; font-size:0.82rem;">
                 🎬 Descargar Video
               </button>
-<button class="btn btn-red" onclick="resetAllCustomerChances()" style="padding:7px 11px; font-size:0.8rem;">
-                ↺ Reiniciar Chances
-              </button>
 </div>
 </div>
 <div id="monthlyRaffleResultsBox" style="font-size:0.86rem; color:#e4e4e7;">
-<span style="color:#a1a1aa;">Tocá "Sortear 3 Ganadores" para tirar 1.º, 2.º y 3.º premio según las chances acumuladas.</span>
+<span style="color:#a1a1aa;">El sorteo se hace solo el día 1 de cada mes, con las chances del mes que cerró (y las chances se reinician con 1 gratis para cada socio). Con "Sortear 3 Ganadores" ves la animación del último sorteo, o lo hacés si todavía no se hizo.</span>
 </div>
 <div style="margin-top:14px; border-top:1px solid rgba(255,255,255,0.08); padding-top:12px;">
 <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
 <strong style="font-size:0.95rem; color:#fbbf24;">🏅 Ganadores del Club</strong>
-<button class="btn btn-amber" onclick="pickLoyaltyWinner()" style="padding:6px 11px; font-size:0.8rem;" type="button">🏆 Elegir ganador de fidelidad (mes anterior)</button>
 </div>
+<div id="prizesWarnBox" style="display:none;"></div>
 <div style="background:rgba(251,191,36,0.06); border:1px solid rgba(251,191,36,0.3); border-radius:10px; padding:10px; margin-bottom:10px;">
-<div style="font-size:0.82rem; color:#fde68a; font-weight:700; margin-bottom:6px;">🎁 Premios del sorteo (cargalos antes de sortear: se asignan solos a cada ganador)</div>
+<div style="font-size:0.82rem; color:#fde68a; font-weight:700; margin-bottom:6px;">🎁 Premios del sorteo de <span id="prizesMonthLabel"></span> (se asignan solos a cada ganador; el del ranking se carga en el recuadro del ranking)</div>
 <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:6px;">
 <input class="input-ctrl" id="prize1Input" placeholder="1.º puesto" style="padding:6px 8px; font-size:0.82rem;" type="text"/>
 <input class="input-ctrl" id="prize2Input" placeholder="2.º puesto" style="padding:6px 8px; font-size:0.82rem;" type="text"/>
 <input class="input-ctrl" id="prize3Input" placeholder="3.º puesto" style="padding:6px 8px; font-size:0.82rem;" type="text"/>
-<input class="input-ctrl" id="prizeFidInput" placeholder="Fidelidad (más puntos)" style="padding:6px 8px; font-size:0.82rem;" type="text"/>
 </div>
-<button class="btn btn-amber" onclick="savePrizePlan()" style="margin-top:6px; padding:5px 11px; font-size:0.8rem;" type="button">Guardar premios</button>
+<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+<button class="btn btn-amber" onclick="savePrizePlan()" style="padding:5px 11px; font-size:0.8rem;" type="button">Guardar premios</button>
+<button class="btn" onclick="copyStoriesText()" style="padding:5px 11px; font-size:0.8rem;" type="button">📋 Copiar texto para historias</button>
+</div>
 </div>
 <div id="clubWinnersBox" style="font-size:0.86rem;"></div>
 </div>
@@ -1782,6 +1794,8 @@
   <script src="js/16-camara-movil.js"></script>
   <script src="js/17-ventanas-y-lector.js"></script>
   <script src="js/18-tarjeta-y-control.js"></script>
+  <script src="js/19-club-mes.js"></script>
+  <script src="js/20-espera-y-ultimo.js"></script>
 
 <script>
 if ("serviceWorker" in navigator) {

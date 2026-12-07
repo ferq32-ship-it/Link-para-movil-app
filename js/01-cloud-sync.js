@@ -520,6 +520,7 @@
       if (s.bdayGiftCap !== undefined) config.bdayGiftCap = Number(s.bdayGiftCap) || 0;
       if (s.bdayGiftFixed !== undefined) config.bdayGiftFixed = String(s.bdayGiftFixed || '');
       if (s.chanceStepPesos !== undefined) config.chanceStepPesos = Number(s.chanceStepPesos);
+      if (s.chanceHintMax !== undefined) config.chanceHintMax = Number(s.chanceHintMax) || 0;
       saveData(KEYS.CONFIG, config);
       snapOf('shared').cfg = legacyWinners ? 'repush' : hashStr(stableStr(cloudClone(buildSharedConfig())));
       if (legacyWinners) setTimeout(() => { try { pushToCloud(); } catch (e) {} }, 0);
@@ -617,6 +618,8 @@
     }
 
     let pullInFlight = false, pullStartedAt = 0;
+    // Última bajada que terminó bien (el cierre del mes espera a tener los datos al día).
+    let cloudPullOkAt = 0;
     // Como mucho una bajada esperando turno; si se pidió "Sincronizar Ahora", esa espera se marca como forzada.
     let pullWaiting = false, pullWaitingForce = false;
     function pullFromCloud(forceShowToast = false) {
@@ -651,6 +654,7 @@
           if (hasMeaningfulLocalData()) await pushToCloud(true);
           updateSyncBadges('online', '☁️ Nube Conectada');
           if (forceShowToast) showToast('☁️ Base en la nube inicializada');
+          cloudPullOkAt = Date.now();
           return;
         }
         updateSyncBadges('online', '☁️ Nube Conectada');
@@ -666,7 +670,7 @@
           syncState.cutoffSeen = Math.max(syncState.cutoffSeen, shiftCutoffId);
         }
         if (forceShowToast || changedMeta || firstLoad) syncDailyFromCloud(forceShowToast, meta.resetAt);
-        if (!forceShowToast && !changedMeta && !firstLoad) return;
+        if (!forceShowToast && !changedMeta && !firstLoad) { cloudPullOkAt = Date.now(); return; }
 
         const names = [...MUTABLE_NAMES, ...APPEND_NAMES];
         const results = await Promise.all(names.map(async name => {
@@ -702,6 +706,7 @@
         Object.keys(ctx.changed).forEach(n => { if (KEYMAP[n]) saveData(KEYMAP[n], VARS[n]()); });
         if (ctx.touched.size || needFullStock) saveData(KEYS.PRODUCTS, products);
         persistSyncState();
+        cloudPullOkAt = Date.now();
         syncFoldersFromProducts();
         refreshAllActiveViews();
         renderShiftCashOutList();
@@ -730,6 +735,7 @@
       safe('cliente seleccionado', renderSelectedCustomerUI);
       safe('stock bajo', renderLowStockIndicators);
       safe('notas y ganadores', () => { renderOwnerNotesEverywhere(); updateWinnersBadge(); if (document.getElementById('clubWinnersBox')) renderClubWinners(); });
+      safe('club del mes', renderClubMonthUi);
       safe('pedidos y etiquetas', () => { ['mobOrdersTracking', 'adminOrdersTracking'].forEach(renderOrdersTracking); updateCashierBadges(); renderReceiveOrdersIfOpen(); });
       const adminOpen = document.getElementById('adminModal')?.classList.contains('open');
       if (adminOpen) {

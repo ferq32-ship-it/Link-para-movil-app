@@ -934,7 +934,7 @@
 
     function downloadFullBackup() {
       const backupObj = {
-        app: 'PasoPOS_v16',
+        app: 'PasoPOS_v18',
         exportedAt: new Date().toISOString(),
         folders,
         products,

@@ -383,7 +383,8 @@
         prizePlan: (config.prizePlan && typeof config.prizePlan === 'object') ? config.prizePlan : {},
         bdayGiftCap: Number(config.bdayGiftCap || 0),
         bdayGiftFixed: String(config.bdayGiftFixed || ''),
-        chanceStepPesos: config.chanceStepPesos !== undefined ? Number(config.chanceStepPesos) : 10000
+        chanceStepPesos: config.chanceStepPesos !== undefined ? Number(config.chanceStepPesos) : 10000,
+        chanceHintMax: config.chanceHintMax !== undefined ? Number(config.chanceHintMax) : 2000
       };
     }
 

@@ -140,6 +140,8 @@
         if (info.daysLeft <= 1) showToast('⚠️ ' + prod.name + ': ' + (info.daysLeft === 0 ? 'vence HOY' : 'vence mañana'), true);
       }
       const addQty = consumeScanMultiplier();
+      lastScanStack.push({ code: prod.code, qty: addQty, batchId: batch ? batch.id : null });
+      if (lastScanStack.length > 200) lastScanStack.shift();
       const existing = cart.find(item => item.code === prod.code);
       if (existing) {
         existing.qty += addQty;
@@ -202,6 +204,7 @@
         recordAuditEvent('COMPRA_CANCELADA', desc, getCartTotal());
       }
       cart = [];
+      lastScanStack = [];
       selectedCustomerDni = null;
       qrActive = false;
       qrDisplayAmount = null;
@@ -265,6 +268,7 @@
         emptyEl.style.display = 'none';
         clearBtn.style.display = 'inline-flex';
       }
+      try { updateHoldButtons(); } catch (e) {}
 
       let totalUnits = 0;
       cart.forEach(item => {

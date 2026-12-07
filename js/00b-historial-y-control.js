@@ -521,8 +521,14 @@
           c.points = Math.max(0, Number(c.points || 0) - Number(orig.pointsEarned || 0));
           c.visits = Math.max(0, Number(c.visits || 0) - 1);
           const step = Number(config.chanceStepPesos || 0);
-          if (step > 0) c.chances = Math.max(0, Number(c.chances || 0) - Math.floor(Number(orig.total || 0) / step));
           const ym = localYM(orig.isoDate);
+          // Las chances se descuentan del mes de la venta (si ya pasó el cambio de mes, de las del mes anterior).
+          if (step > 0) {
+            const lost = Math.floor(Number(orig.total || 0) / step);
+            rolloverCustomerChances(c);
+            if (c.chancesPrev && c.chancesPrev.ym === ym && c.chancesYM !== ym) c.chancesPrev.n = Math.max(0, Number(c.chancesPrev.n || 0) - lost);
+            else if (c.chancesYM === ym) c.chances = Math.max(0, Number(c.chances || 0) - lost);
+          }
           if (c.monthStats && c.monthStats[ym]) {
             c.monthStats[ym].total = Math.max(0, Number(c.monthStats[ym].total || 0) - Number(orig.total || 0));
             c.monthStats[ym].purchases = Math.max(0, Number(c.monthStats[ym].purchases || 0) - 1);

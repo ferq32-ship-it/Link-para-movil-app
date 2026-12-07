@@ -735,15 +735,39 @@
       return { currentYm, prevYm };
     }
 
-    // Puntos del mes de cada socio, desde su ficha (completo aunque el detalle de tickets se recorte).
+    // Puntos SUMADOS en el mes por cada socio (no es el saldo). Se arma con las ventas del mes (sin anuladas
+    // ni regalos) y se completa con lo guardado en la ficha, por si este equipo no tiene todas las ventas.
+    // Empate: gana el que hizo más compras; si sigue igual, el que llegó primero a esos puntos.
     function computeRankingForYearMonth(ymStr) {
       const rate = Number(config.pesosPerPoint || 100);
-      return customers.map(c => {
-        const ms = c && c.monthStats && c.monthStats[ymStr];
-        if (!ms) return null;
-        const pts = ms.points !== undefined ? Number(ms.points || 0) : (rate > 0 ? Math.floor(Number(ms.total || 0) / rate) : 0);
-        return { dni: c.dni, name: c.name || 'Cliente', monthPoints: pts, purchases: Number(ms.purchases || 0) };
-      }).filter(x => x && x.monthPoints > 0).sort((a, b) => b.monthPoints - a.monthPoints);
+      const map = {};
+      const get = (dni, name) => map[dni] || (map[dni] = { dni, name: name || 'Cliente', sp: 0, sn: 0, reachedAt: 0 });
+      sales.forEach(s => {
+        if (!s || s.entryType || !s.customerDni || !s.isoDate || s.voidedBy || s.voidOf) return;
+        if (localYM(s.isoDate) !== ymStr) return;
+        const e = get(String(s.customerDni), s.customerName);
+        const p = Number(s.pointsEarned || 0);
+        e.sp += p; e.sn += 1;
+        if (p > 0) { const t = new Date(s.isoDate).getTime(); if (t > e.reachedAt) e.reachedAt = t; }
+      });
+      customers.forEach(c => {
+        if (!c || !c.dni) return;
+        const ms = c.monthStats && c.monthStats[ymStr];
+        const e = map[String(c.dni)];
+        if (!ms && !e) return;
+        const x = e || get(String(c.dni), c.name);
+        x.name = c.name || x.name;
+        x.ms = ms || null;
+      });
+      return Object.values(map).map(e => {
+        const ms = e.ms || {};
+        const msPts = Number(ms.points || 0), msN = Number(ms.purchases || 0), msTotal = Number(ms.total || 0);
+        let pts = Math.max(e.sp, msPts);
+        // Ventas viejas que ya no están en este equipo: se estiman por el total del mes.
+        if (msN > e.sn && rate > 0) pts = Math.max(pts, Math.floor(msTotal / rate));
+        return { dni: e.dni, name: e.name, monthPoints: pts, purchases: Math.max(e.sn, msN), reachedAt: e.reachedAt || Infinity };
+      }).filter(x => x.monthPoints > 0)
+        .sort((a, b) => (b.monthPoints - a.monthPoints) || (b.purchases - a.purchases) || (a.reachedAt - b.reachedAt));
     }
 
     function selectRankingMonthMode(mode) {
@@ -819,30 +843,36 @@
 
       const ranked = computeRankingForYearMonth(selectedYm);
       const periodLabel = selectedYm === prevYm ? `mes anterior (${formatMonthLabelEs(prevYm)})` : formatMonthLabelEs(currentYm);
+      const note = `<div style="font-size:0.74rem; color:#a1a1aa; margin-bottom:6px;">Cuenta los puntos que cada socio <b>sumó en ${escapeHtml(formatMonthLabelEs(selectedYm))}</b> (no el saldo). Empate: más compras; si sigue igual, el que llegó primero.</div>`;
 
-      if (ranked.length === 0) {
-        box.innerHTML = `<span style="color:#71717a;">Todavía no hay compras con puntos registradas en ${periodLabel}.</span>`;
-        return;
-      }
-
-      box.innerHTML = ranked.slice(0, 3).map((c, idx) => {
-        const medal = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : '🥉');
-        const custObj = customers.find(x => x.dni === c.dni);
-        const totalSaldo = custObj ? custObj.points : c.monthPoints;
-        const hasWa = Boolean(formatWhatsappPhoneAr(custObj?.phone));
-        const waBtn = hasWa
-          ? `<button class="btn btn-green" style="padding:3px 8px; font-size:0.74rem;" onclick="sendWinnerWhatsapp('${escAttr(c.dni)}', '${escAttr(periodLabel)}')" title="Avisar ganador por WhatsApp">💬</button>`
-          : `<span style="font-size:0.72rem; color:#71717a;" title="Sin WhatsApp cargado">Sin WA</span>`;
-        return `
+      const listHtml = ranked.length === 0
+        ? `<span style="color:#71717a;">Todavía no hay compras con puntos registradas en ${periodLabel}.</span>`
+        : ranked.slice(0, 3).map((c, idx) => {
+          const medal = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : '🥉');
+          const custObj = customers.find(x => x.dni === c.dni);
+          const totalSaldo = custObj ? custObj.points : c.monthPoints;
+          return `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.06);">
             <span style="cursor:pointer;" onclick="openCustomerProfileModal('${escAttr(c.dni)}')" title="Ver ficha y consumo habitual">${medal} <strong>${escapeHtml(c.name)}</strong> <span style="color:#a1a1aa; font-size:0.76rem;">(${c.purchases} comp.)</span></span>
-            <div style="display:flex; align-items:center; gap:6px;">
-              <span class="badge badge-pts">+${c.monthPoints} pts · Saldo: ${totalSaldo}</span>
-              ${waBtn}
-            </div>
-          </div>
-        `;
-      }).join('');
+            <span class="badge badge-pts">+${c.monthPoints} pts · Saldo: ${totalSaldo}</span>
+          </div>`;
+        }).join('');
+
+      // Ganador del ranking del mes cerrado (se anota solo el día 1).
+      const fw = clubWinnersList().find(w => w.kind === 'fidelidad' && w.ym === prevYm);
+      let winnerHtml = '';
+      if (fw) {
+        const c = customers.find(x => String(x.dni) === String(fw.dni));
+        const hasWa = Boolean(formatWhatsappPhoneAr(c && c.phone));
+        const prize = winnerPrize(fw);
+        winnerHtml = `<div style="margin-top:10px; padding:8px 10px; border-radius:10px; background:rgba(251,191,36,0.08); border:1px solid rgba(251,191,36,0.35); display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <div style="flex:1; min-width:160px; font-size:0.82rem;">🏆 Ganador del ranking de ${escapeHtml(formatMonthLabelEs(prevYm))}: <strong>${escapeHtml(fw.name)}</strong>${prize ? ' · gana <b>' + escapeHtml(prize) + '</b>' : ' · <span style="color:#fca5a5;">sin premio cargado</span>'}</div>
+          ${fw.delivered ? '<span style="color:#34d399; font-size:0.8rem;">✓ Entregado</span>' : `${hasWa ? `<button class="btn btn-green" type="button" style="padding:4px 9px; font-size:0.76rem;" onclick="notifyPrizeWinner('${escAttr(fw.id)}')">💬 ${fw.notifiedAt ? 'De nuevo' : 'Avisar'}</button>` : '<span style="font-size:0.72rem; color:#71717a;">Sin WA</span>'}
+          <button class="btn btn-amber" type="button" style="padding:4px 9px; font-size:0.76rem;" onclick="toggleWinnerDelivered('${escAttr(fw.id)}', true); renderMonthlyPointsRanking();">🎁 Entregado</button>`}
+        </div>`;
+      }
+      box.innerHTML = note + listHtml + winnerHtml;
+      try { fillPrizePlanInputs(); } catch (e) {}
     }
 
     function renderUpcomingBirthdaysBox() {

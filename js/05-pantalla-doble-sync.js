@@ -19,7 +19,8 @@
           name: cust.name,
           dni: cust.dni,
           points: cust.points,
-          earnedNow
+          earnedNow,
+          chanceNeed: chanceNeedFor(getCartTotal())
         } : null,
         extra,
         config,

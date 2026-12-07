@@ -132,7 +132,7 @@
     function winnerPrize(w) {
       let prize = String(w.prize || '').trim();
       if (!prize && typeof prizePlan === 'function') {
-        const plan = prizePlan();
+        const plan = prizePlan(w.ym);
         prize = String((w.kind === 'fidelidad' ? plan.fid : plan['p' + (w.place || 1)]) || '').trim();
       }
       return prize;
@@ -145,7 +145,7 @@
         (first ? `Buen día ${first}, ¡felicidades! ` : 'Buen día, ¡felicidades! ') + (w.kind === 'fidelidad' ? '🏆' : '🎉'),
         '',
         w.kind === 'fidelidad'
-          ? `Fuiste el socio con más puntos de ${winnerMonthLabel(w)} en el Club Paso.`
+          ? `Saliste en el 1.º puesto del ranking de puntos de ${winnerMonthLabel(w)} del Club Paso.`
           : `Saliste en ${placeText(w.place)} del sorteo de ${winnerMonthLabel(w)} del Club Paso.`
       ];
       if (prize) lines.push('', 'Ganaste:', '*' + prize.toLocaleUpperCase('es-AR') + '*');
@@ -170,7 +170,7 @@
         list.map(w => {
           const c = customers.find(x => String(x.dni) === String(w.dni));
           const phone = c && c.phone ? c.phone : '';
-          const what = w.kind === 'fidelidad' ? 'Fidelidad ' + winnerMonthLabel(w) : 'Sorteo ' + winnerMonthLabel(w) + ' · ' + w.place + '.º';
+          const what = w.kind === 'fidelidad' ? 'Ranking ' + winnerMonthLabel(w) : 'Sorteo ' + winnerMonthLabel(w) + ' · ' + w.place + '.º';
           return `<div style="border-top:1px solid #27272a; padding:10px 0;">
             <div style="display:flex; justify-content:space-between; gap:8px; align-items:flex-start;">
               <div style="min-width:0;"><strong>${medal(w)} ${escapeHtml(w.name)}</strong> <span style="font-size:.78rem;color:#a1a1aa;">DNI ${escapeHtml(w.dni)}</span>
@@ -197,7 +197,7 @@
       window.open(waLink(phone, winnerMessage(w)), '_blank');
       w.notifiedAt = new Date().toISOString();
       saveClubWinners();
-      openWinnersModal();
+      if (document.getElementById('winnersModal')?.classList.contains('open')) openWinnersModal();
     }
     function deliverPrize(id) {
       const w = clubWinnersList().find(x => x.id === String(id));
@@ -207,7 +207,7 @@
       w.deliveredAt = new Date().toISOString();
       w.deliveredBy = 'Caja';
       saveClubWinners();
-      notifyOwner('🎁 Premio entregado en la caja\n' + w.name + ' (DNI ' + w.dni + ')' + (winnerPrize(w) ? '\n' + winnerPrize(w) : '') + '\n' + (w.kind === 'fidelidad' ? 'Fidelidad ' : 'Sorteo ') + winnerMonthLabel(w));
+      notifyOwner('🎁 Premio entregado en la caja\n' + w.name + ' (DNI ' + w.dni + ')' + (winnerPrize(w) ? '\n' + winnerPrize(w) : '') + '\n' + (w.kind === 'fidelidad' ? 'Ranking ' : 'Sorteo ') + winnerMonthLabel(w));
       showToast('✓ Premio entregado a ' + w.name);
       openWinnersModal();
       updateWinnersBadge();

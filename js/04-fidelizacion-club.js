@@ -11,6 +11,17 @@
       return Math.floor(Number(totalPesos || 0) / rate);
     }
 
+    // Cuánto le falta a esta compra para sumar otra chance (0 = no mostrar el aviso).
+    // Solo si falta poco: hasta el monto de "Mostrar aviso si faltan menos de $…" (por defecto $2.000).
+    function chanceNeedFor(total) {
+      const step = Number(config.chanceStepPesos || 0);
+      const max = config.chanceHintMax === undefined ? 2000 : Number(config.chanceHintMax || 0);
+      const t = Number(total || 0);
+      if (step <= 0 || max <= 0 || t <= 0) return 0;
+      const need = step - (t % step);
+      return need > 0 && need <= max ? Math.ceil(need) : 0;
+    }
+
     function getSelectedCustomer() {
       if (!selectedCustomerDni) return null;
       return customers.find(c => c.dni === selectedCustomerDni) || null;
@@ -260,6 +271,7 @@
         visits: 0,
         chances: 1,
         freeChanceYM: localYM(new Date()),
+        chancesYM: localYM(new Date()),
         createdAt: new Date().toISOString()
       };
       customers.unshift(newCust);

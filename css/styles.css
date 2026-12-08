@@ -1527,3 +1527,17 @@
 .rs-qty input { width:74px; text-align:center; font-size:1.05rem; font-weight:800; padding:6px !important; }
 .rs-btns { display:flex; gap:8px; margin-top:8px; }
 .rs-btns .btn-green { flex:1; justify-content:center; }
+/* v21: Admin como menú; cada sección a pantalla completa */
+#adminModal .admin-tabs, #adminModal .adm-head-btns { display:none !important; }
+#adminModal .modal-head h3 { flex:1; }
+#admBar { display:flex; gap:10px; align-items:center; position:sticky; top:0; z-index:5; background:var(--bg-panel, #111); padding:8px 0 10px; margin-bottom:8px; border-bottom:1px solid #27272a; flex-shrink:0; }
+#admBar strong { font-size:1.02rem; }
+#adminModal.adm-menu #admBar, #adminModal.adm-menu .tab-content { display:none !important; }
+#adminModal:not(.adm-menu) #admMenu { display:none; }
+#admMenu { overflow-y:auto; }
+.adm-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+.adm-tile { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; min-height:96px; padding:12px 8px; background:#050505; border:1px solid #27272a; border-radius:14px; color:#fff; font-size:0.95rem; font-weight:700; cursor:pointer; text-align:center; }
+.adm-tile:hover, .adm-tile:active { border-color:#fbbf24; }
+.adm-ico { font-size:1.8rem; }
+.adm-mini { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+.adm-mini .btn { flex:1; min-width:110px; justify-content:center; }

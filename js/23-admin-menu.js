@@ -1,0 +1,81 @@
+    /* =========================================================
+       ADMIN COMO MENÚ (v21): al abrir, botones grandes; cada sección
+       se abre a pantalla completa con "← Menú" y su título fijo arriba.
+       ========================================================= */
+    const ADM_TILES = [
+      { tab: 'tabProducts', icon: '📦', label: 'Productos y Stock' },
+      { tab: 'tabSales', icon: '📊', label: 'Ventas y Turnos' },
+      { tab: 'tabRestock', icon: '🚚', label: 'Reposición' },
+      { tab: 'tabCustomers', icon: '🎯', label: 'Clientes y Puntos' },
+      { tab: 'tabRotation', icon: '📈', label: 'Resumen del negocio' },
+      { fn: 'openSecurityModal()', icon: '🔒', label: 'Seguridad' },
+      { tab: 'tabPromos', icon: '🎬', label: 'Promos 2da pantalla' },
+      { tab: 'tabConfig', icon: '☁️', label: 'Nube, WhatsApp y PIN' },
+      { fn: 'openProductLoader()', icon: '📋', label: 'Cargar productos' },
+      { tab: 'tabMaintenance', icon: '🧹', label: 'Mantenimiento' }
+    ];
+    function admSetup() {
+      const modal = document.getElementById('adminModal');
+      if (!modal || document.getElementById('admMenu')) return;
+      const box = modal.querySelector('.modal-box');
+      const head = modal.querySelector('.modal-head');
+      const btns = head && head.querySelector('div');
+      // Los botones viejos de arriba pasan al menú (se sacan para no tenerlos repetidos).
+      if (btns) btns.remove();
+      const x = document.createElement('button');
+      x.className = 'btn adm-x'; x.type = 'button'; x.textContent = '✕'; x.title = 'Cerrar Admin';
+      x.onclick = () => closeModal('adminModal');
+      head.appendChild(x);
+      const bar = document.createElement('div');
+      bar.id = 'admBar';
+      bar.innerHTML = '<button class="btn" type="button" onclick="admShowMenu()">← Menú</button><strong id="admBarTitle"></strong>';
+      head.insertAdjacentElement('afterend', bar);
+      const menu = document.createElement('div');
+      menu.id = 'admMenu';
+      menu.innerHTML = '<div class="adm-grid">' + ADM_TILES.map(t => `<button type="button" class="adm-tile" onclick="${t.tab ? `admOpen('${t.tab}')` : t.fn}"><span class="adm-ico">${t.icon}</span><span>${t.label}</span></button>`).join('') + '</div>' +
+        `<div class="adm-mini">
+          <button class="btn btn-green" type="button" onclick="downloadFullBackup()">💾 Copia</button>
+          <button class="btn" type="button" onclick="manualSyncNow()">🔄 Sincronizar</button>
+          <button class="btn" type="button" onclick="closeModal('adminModal'); switchToMobileOwnerMode()">📱 Vista Dueño</button>
+        </div>`;
+      bar.insertAdjacentElement('afterend', menu);
+      admShowMenu();
+    }
+    function admScrollTop() {
+      const m = document.getElementById('adminModal');
+      [m, m && m.querySelector('.modal-box')].forEach(el => { if (el) try { el.scrollTop = 0; } catch (e) {} });
+    }
+    function admShowMenu() {
+      const m = document.getElementById('adminModal');
+      if (!m) return;
+      m.classList.add('adm-menu');
+      admScrollTop();
+    }
+    function admOpen(tabId) {
+      const btn = document.querySelector(`#adminModal .tab-btn[onclick*="'${tabId}'"]`);
+      switchAdminTab(tabId, btn);
+    }
+    // Cualquier cambio de sección (desde el menú o desde otro lado) abre la sección a pantalla completa.
+    if (typeof switchAdminTab === 'function') {
+      const switchAdminTabBase = switchAdminTab;
+      switchAdminTab = function (tabId, btnEl) {
+        const btn = btnEl || document.querySelector(`#adminModal .tab-btn[onclick*="'${tabId}'"]`);
+        if (btn) switchAdminTabBase.call(this, tabId, btn);
+        const m = document.getElementById('adminModal');
+        if (m) m.classList.remove('adm-menu');
+        const t = ADM_TILES.find(x => x.tab === tabId);
+        const title = document.getElementById('admBarTitle');
+        if (title) title.textContent = t ? t.icon + ' ' + t.label : '';
+        admScrollTop();
+      };
+    }
+    // Al abrir Admin se ve el menú.
+    if (typeof openAdminPanel === 'function') {
+      const openAdminPanelBase = openAdminPanel;
+      openAdminPanel = function () {
+        const r = openAdminPanelBase.apply(this, arguments);
+        try { admSetup(); admShowMenu(); } catch (e) { console.error(e); }
+        return r;
+      };
+    }
+    admSetup();

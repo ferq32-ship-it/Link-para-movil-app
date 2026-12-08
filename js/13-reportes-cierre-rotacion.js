@@ -220,6 +220,34 @@
       return cashOutflows.filter(c => Number(c.id || 0) > shiftCutoffId);
     }
 
+    let shiftFullSummaryHtml = '';
+    let shiftBlindRevealed = true;
+    const BLIND_REVEAL_KEY = 'paso_blind_close_v1';
+    function blindRevealSaved() {
+      try {
+        const r = JSON.parse(localStorage.getItem(BLIND_REVEAL_KEY) || 'null');
+        return r && Number(r.cut) === Number(shiftCutoffId || 0) ? r : null;
+      } catch (e) { return null; }
+    }
+    function setShiftCountLocked(lock) {
+      ['shiftCountedCash', 'shiftFloatInput'].forEach(id => { const el = document.getElementById(id); if (el) { el.readOnly = !!lock; el.style.opacity = lock ? '0.75' : ''; } });
+    }
+    // Muestra el resultado del cierre a ciegas. Lo contado queda fijo (no se puede corregir mirando el esperado).
+    function revealShiftResult(fromSaved) {
+      const raw = String(document.getElementById('shiftCountedCash')?.value || '').trim();
+      if (raw === '') { showToast('Primero escribí el efectivo que contaste en el cajón', true); document.getElementById('shiftCountedCash')?.focus(); return; }
+      const counted = Number(raw) || 0;
+      shiftBlindRevealed = true;
+      setShiftCountLocked(true);
+      document.getElementById('shiftSummaryBox').innerHTML = shiftFullSummaryHtml;
+      onShiftFloatChange();
+      if (!fromSaved) {
+        try { localStorage.setItem(BLIND_REVEAL_KEY, JSON.stringify({ cut: Number(shiftCutoffId || 0), counted, at: Date.now() })); } catch (e) {}
+        recordAuditEvent('CIERRE_CONTADO', 'Efectivo contado al cerrar (a ciegas)', counted, { expected: currentShiftSystemCash, counted, diff: counted - currentShiftSystemCash });
+        try { pushToCloud(); } catch (e) {}
+      }
+    }
+
     function openShiftCloseModal() {
       const shiftSales = filterSalesByPeriod('shift');
       const shiftOuts = getShiftCashOutflows();
@@ -249,7 +277,7 @@
           </div>`
         : '';
 
-      document.getElementById('shiftSummaryBox').innerHTML = `
+      shiftFullSummaryHtml = `
         <div style="display:flex; justify-content:space-between; margin-bottom:5px;"><span>Ventas del turno actual (${currentShiftCount}):</span><strong>${formatMoney(sysTotal)}</strong></div>
         <div style="display:flex; justify-content:space-between; margin-bottom:5px; color:#a1a1aa;"><span>Fondo inicial de caja (cambio):</span><strong id="shiftFloatLineValue">${formatMoney(openingFloat)}</strong></div>
         <div style="display:flex; justify-content:space-between; margin-bottom:5px; color:#34d399;"><span>Efectivo cobrado en ventas:</span><strong>${formatMoney(grossCash)}</strong></div>
@@ -264,11 +292,30 @@
       document.getElementById('shiftNoteInput').value = '';
       document.getElementById('shiftCountedCash').value = '';
       document.getElementById('shiftDiffResult').textContent = 'Ingresá el efectivo contado para ver la diferencia.';
+      // Cierre a ciegas: primero se cuenta y recién después se ve cuánto debería haber.
+      const blind = typeof blindCloseOn === 'function' && blindCloseOn();
+      shiftBlindRevealed = !blind;
+      setShiftCountLocked(false);
+      if (blind) {
+        document.getElementById('shiftSummaryBox').innerHTML = `
+          <div style="display:flex; justify-content:space-between; margin-bottom:5px; color:#a1a1aa;"><span>Fondo inicial de caja (cambio):</span><strong id="shiftFloatLineValue">${formatMoney(openingFloat)}</strong></div>
+          <div style="display:flex; justify-content:space-between; margin-bottom:3px; color:#fca5a5;"><span>Retiros / Gastos anotados (${shiftOuts.length}):</span><strong>- ${formatMoney(totalOutflows)}</strong></div>
+          ${modalOutsDetailHtml}
+          <div style="margin-top:6px; color:#fbbf24; font-size:0.84rem;">🔒 Contá todo el efectivo del cajón, escribilo abajo y tocá <b>Ver resultado</b>. Recién ahí la caja muestra si da justo.</div>`;
+        const res = document.getElementById('shiftDiffResult');
+        res.style.color = '#a1a1aa';
+        res.innerHTML = '<button class="btn btn-amber" type="button" onclick="revealShiftResult()">🔓 Ver resultado</button>';
+        const prev = blindRevealSaved();
+        if (prev) { document.getElementById('shiftCountedCash').value = prev.counted; revealShiftResult(true); }
+      } else {
+        document.getElementById('shiftSummaryBox').innerHTML = shiftFullSummaryHtml;
+      }
       document.getElementById('shiftCloseModal').classList.add('open');
       setTimeout(() => document.getElementById('shiftClosedByInput')?.focus(), 80);
     }
 
     function calcShiftDiff() {
+      if (!shiftBlindRevealed) return;
       const counted = Number(document.getElementById('shiftCountedCash')?.value || 0);
       const diff = counted - currentShiftSystemCash;
       const resEl = document.getElementById('shiftDiffResult');
@@ -289,6 +336,12 @@
       if (!closedBy) {
         showToast('Escribí el nombre de quién cierra el turno', true);
         document.getElementById('shiftClosedByInput')?.focus();
+        return;
+      }
+      if (!shiftBlindRevealed) {
+        if (String(document.getElementById('shiftCountedCash')?.value || '').trim() === '') { showToast('Escribí el efectivo que contaste en el cajón', true); return; }
+        revealShiftResult();
+        showToast('Mirá el resultado y tocá Confirmar de nuevo para cerrar el turno.');
         return;
       }
       const note = (document.getElementById('shiftNoteInput')?.value || '').trim();
@@ -398,30 +451,30 @@
       const units = result.rows.reduce((sum,r) => sum + r.suggested, 0);
       const supplierCount = new Set(result.rows.map(r => r.supplier)).size;
       const estimatedCost = result.rows.reduce((sum,r) => sum + r.suggested * r.price, 0);
-      document.getElementById('restockSummary').innerHTML = `
-        <div class="ranking-card"><div style="color:#a1a1aa;font-size:.8rem;">Productos para revisar</div><div style="font-size:1.55rem;font-weight:800;color:#fbbf24;">${result.rows.length}</div></div>
-        <div class="ranking-card"><div style="color:#a1a1aa;font-size:.8rem;">Proveedores</div><div style="font-size:1.55rem;font-weight:800;">${supplierCount}</div></div>
-        <div class="ranking-card"><div style="color:#a1a1aa;font-size:.8rem;">Unidades sugeridas</div><div style="font-size:1.55rem;font-weight:800;color:#34d399;">${units}</div></div>
-        <div class="ranking-card"><div style="color:#a1a1aa;font-size:.8rem;">Valor a precio de venta* </div><div style="font-size:1.25rem;font-weight:800;">${formatMoney(estimatedCost)}</div></div>`;
+      document.getElementById('restockSummary').textContent = result.rows.length
+        ? `${result.rows.length} ${result.rows.length === 1 ? 'producto' : 'productos'} · ${supplierCount} ${supplierCount === 1 ? 'proveedor' : 'proveedores'} · ${units} unidades · ${formatMoney(estimatedCost)} a precio de venta`
+        : '';
       if (!result.rows.length) {
-        host.innerHTML = `<div class="ranking-card" style="text-align:center;padding:22px;color:#a1a1aa;">Por ahora no hay productos que necesiten reposición según las ventas y el stock mínimo. Cuando se acumulen ventas, aparecerán las sugerencias acá.</div>`;
+        host.innerHTML = `<div class="ranking-card" style="text-align:center;padding:18px;color:#a1a1aa;">Por ahora no hace falta pedir nada. Cuando se acumulen ventas, acá aparece qué pedirle a cada proveedor.</div>`;
       } else {
         const groups = new Map();
         result.rows.forEach(r => { if (!groups.has(r.supplier)) groups.set(r.supplier, []); groups.get(r.supplier).push(r); });
-        host.innerHTML = Array.from(groups.entries()).map(([supplier,items],idx) => `
-          <section class="ranking-card" style="margin-bottom:12px;">
-            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
-              <h4 style="margin:0;color:#fbbf24;">🏭 ${restockEscape(supplier)}</h4>
-              <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;">
-                ${visitDaysSelectHtml(supplier)} <span class="badge badge-folder">${items.length} productos · ${items.reduce((a,x)=>a+x.suggested,0)} unidades</span>
-                <button class="btn" style="padding:7px 10px;font-size:.78rem;" onclick="configureSupplierWhatsApp('${restockEscape(supplier).replace(/\'/g, '&#39;')}')">📱 Configurar WhatsApp</button>
-                <button class="btn btn-green" style="padding:7px 10px;font-size:.78rem;" onclick="sendRestockWhatsApp('${restockEscape(supplier).replace(/\'/g, '&#39;')}')">💬 Enviar pedido</button>
-              </div>
+        // Primero los proveedores que vienen más seguido y, a igualdad, los que tienen más para pedir.
+        const ordered = Array.from(groups.entries()).sort((x, y) => (getSupplierVisitDays(x[0]) - getSupplierVisitDays(y[0])) || (y[1].reduce((a, r) => a + r.suggested, 0) - x[1].reduce((a, r) => a + r.suggested, 0)));
+        host.innerHTML = ordered.map(([supplier, items]) => {
+          const supJs = restockEscape(supplier).replace(/\'/g, '&#39;');
+          const hasWa = Boolean(getSupplierPhone(supplier));
+          return `
+          <section class="rs-card">
+            <div class="rs-head"><h4>🏭 ${restockEscape(supplier)}</h4>${visitDaysSelectHtml(supplier)}</div>
+            ${items.map(r => `<div class="rs-row"><div class="rs-info"><b>${restockEscape(r.name)}</b><div class="pm-sub">hay ${r.stock} · vendió ${r.qty28} en ${result.historyDays} días</div></div>
+              <label class="rs-qty">PEDIR <input class="input-ctrl restock-qty-input" data-code="${restockEscape(r.code)}" type="number" min="0" step="1" inputmode="numeric" value="${r.suggested}" aria-label="Cantidad a pedir de ${restockEscape(r.name)}"></label></div>`).join('')}
+            <div class="rs-btns">
+              <button class="btn btn-green" type="button" onclick="sendRestockWhatsApp('${supJs}')">💬 Enviar pedido</button>
+              <button class="btn" type="button" title="${hasWa ? 'Cambiar el WhatsApp del proveedor' : 'Cargar el WhatsApp del proveedor'}" onclick="configureSupplierWhatsApp('${supJs}')">📱${hasWa ? '' : ' Cargar WhatsApp'}</button>
             </div>
-            <div style="overflow-x:auto;"><table style="width:100%;min-width:560px;"><thead><tr><th>Producto</th><th>Stock</th><th>Vendió (${result.historyDays} días)</th><th>Prom./día</th><th>Por mes</th><th>Comprar</th></tr></thead><tbody>
-            ${items.map(r => `<tr><td><b>${restockEscape(r.name)}</b><div style="font-size:.7rem;color:#a1a1aa;">${restockEscape(r.code)} · ${restockEscape(r.basis)}</div></td><td>${r.stock}</td><td>${r.qty28}</td><td>${r.avgDaily.toFixed(2)}</td><td>${r.perMonth}</td><td><input class="input-ctrl restock-qty-input" data-code="${restockEscape(r.code)}" type="number" min="0" step="1" value="${r.suggested}" style="width:86px;padding:7px;" aria-label="Cantidad a comprar de ${restockEscape(r.name)}"></td></tr>`).join('')}
-            </tbody></table></div>
-          </section>`).join('');
+          </section>`;
+        }).join('');
       }
       document.getElementById('restockMethodNote').textContent = `Cálculo: unidades vendidas por día (promedio de los últimos ${result.historyDays} días; se usan ${result.span} días con datos) × días hasta la próxima visita de cada proveedor (por defecto 7) + 25% de margen, menos el stock actual. Sin ventas en ${result.historyDays} días no se recomienda comprar automáticamente. Se usaron ${result.validSales} días con ventas registradas. *El valor estimado usa el precio de venta, no el costo real del pedido.`;
     }

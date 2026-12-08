@@ -102,6 +102,13 @@
       const d = new Date(o.deliveryDate + 'T12:00:00');
       return d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric' });
     }
+    // Con el cierre a ciegas, a la cajera no se le muestra cuánto efectivo debería haber: solo si alcanza.
+    function cashHintForCashier(amount) {
+      const now = cashInDrawerNow();
+      if (now === null) return '';
+      if (typeof blindCloseOn === 'function' && blindCloseOn()) return now >= Number(amount || 0) ? '✓ En la caja alcanza' : '⚠️ En la caja no alcanza para todo';
+      return 'En la caja hay ' + formatMoney(now);
+    }
     function cashInDrawerNow() {
       try { return computeOpenShift().expected; } catch (e) { return null; }
     }
@@ -152,7 +159,7 @@
           </div>
           ${Number(o.payCash) > 0 ? `<div style="background:rgba(251,191,36,0.08); border:1px solid rgba(251,191,36,0.35); border-radius:10px; padding:8px 10px; margin-bottom:8px;">
             <div style="display:flex; justify-content:space-between; gap:8px; align-items:center;">
-              <div><div style="font-size:0.8rem; color:#fbbf24; font-weight:700;">💵 Darle en efectivo</div><div style="font-size:0.72rem; color:#a1a1aa;">En la caja hay ${cashInDrawerNow() === null ? '—' : formatMoney(cashInDrawerNow())}</div></div>
+              <div><div style="font-size:0.8rem; color:#fbbf24; font-weight:700;">💵 Darle en efectivo</div><div style="font-size:0.72rem; color:#a1a1aa;">${cashHintForCashier(o.payCash)}</div></div>
               <input class="input-ctrl rcv-pay" type="number" min="0" step="100" inputmode="numeric" data-order="${escapeHtml(String(o.id))}" value="${Number(o.payCash)}" style="width:120px; text-align:right; font-weight:700;"/>
             </div>
             <div style="font-size:0.72rem; color:#a1a1aa; margin-top:4px;">Si no alcanza o necesitás dejar cambio, poné lo que le das. Se descuenta solo de la caja.</div>
@@ -197,7 +204,7 @@
       const paid = payInp ? Math.max(0, Math.round(Number(payInp.value || 0))) : 0;
       const cashNow = cashInDrawerNow();
       if (paid > 0 && cashNow !== null && paid > cashNow) {
-        showToast('En la caja hay ' + formatMoney(cashNow) + ': no podés entregar ' + formatMoney(paid), true);
+        showToast((typeof blindCloseOn === 'function' && blindCloseOn() ? 'En la caja no alcanza' : 'En la caja hay ' + formatMoney(cashNow)) + ': no podés entregar ' + formatMoney(paid), true);
         return;
       }
       if (paid > 0) {

@@ -802,6 +802,19 @@
       if (!ok) return;
 
       catalogUndoStack.pop();
+      if (lastSnap.priceOnly) {
+        // Cambio de precios: vuelve solo precio y costo (no toca el stock vendido mientras tanto).
+        Object.entries(lastSnap.priceOnly).forEach(([code, v]) => {
+          const p = products.find(x => String(x.code) === String(code));
+          if (p) { p.price = v.price; p.purchaseCost = v.purchaseCost; p.costHistory = v.costHistory; p.updatedAt = Date.now(); }
+        });
+        saveData(KEYS.PRODUCTS, products);
+        pushToCloud();
+        renderFoldersAndProducts();
+        updateUndoButtonUI();
+        showToast(`↩ Deshecho: ${lastSnap.label}`);
+        return;
+      }
       products = lastSnap.products;
       folders = lastSnap.folders;
       activeFilter = lastSnap.activeFilter || { type: 'ALL', supplier: '', category: '' };

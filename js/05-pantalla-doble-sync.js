@@ -23,8 +23,8 @@
           chanceNeed: chanceNeedFor(getCartTotal())
         } : null,
         extra,
-        config,
-        promos,
+        // La config y las promos NO viajan en cada escaneo (pesan mucho por las fotos): la pantalla del
+        // cliente las lee de este mismo navegador y se entera sola cuando cambian.
         timestamp: Date.now()
       };
       saveData(KEYS.LIVE_STATE, payload);
@@ -33,6 +33,24 @@
 
     // Un solo contexto de audio para todos los pitidos: crear uno por escaneo demora y termina trabando el sonido.
     let beepCtx = null;
+    // Se prepara con el primer toque o tecla (el navegador no deja antes), así el primer producto suena al instante.
+    function warmBeep() {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!beepCtx) beepCtx = new AC();
+        if (beepCtx.state === 'suspended') beepCtx.resume();
+        if (!beepCtx._warm) {
+          beepCtx._warm = true;
+          const osc = beepCtx.createOscillator(), gain = beepCtx.createGain();
+          gain.gain.value = 0;
+          osc.connect(gain); gain.connect(beepCtx.destination);
+          osc.start(); osc.stop(beepCtx.currentTime + 0.02);
+        }
+      } catch (e) {}
+    }
+    ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, warmBeep, { capture: true, passive: true }));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && beepCtx && beepCtx.state === 'suspended') { try { beepCtx.resume(); } catch (e) {} } });
     function playBeep(ok = true) {
       try {
         const AC = window.AudioContext || window.webkitAudioContext;
@@ -79,7 +97,7 @@
       const lows = getLowStockProducts();
       const banner = document.getElementById('adminLowStockBanner');
       const bannerText = document.getElementById('adminLowStockBannerText');
-      if (banner && bannerText) {
+      if (banner && bannerText && !banner.dataset.off) {
         if (lows.length > 0) {
           banner.style.display = 'flex';
           bannerText.textContent = `⚠️ Atención: ${lows.length} ${lows.length === 1 ? 'producto tiene' : 'productos tienen'} stock por debajo del mínimo.`;
@@ -101,7 +119,7 @@
         }
       }
 
-      if (discreetBox && discreetText) {
+      if (discreetBox && discreetText && !discreetBox.dataset.off) {
         if (lows.length === 0) {
           discreetBox.style.display = 'none';
           lastShownLowStockKey = '';

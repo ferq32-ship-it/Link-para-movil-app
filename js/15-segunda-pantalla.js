@@ -78,6 +78,13 @@
         if (ev.key === KEYS.LIVE_STATE && ev.newValue) {
           applyCustomerState(JSON.parse(ev.newValue));
         }
+        // La caja cambió la configuración o las promos: se leen de nuevo (ya no viajan en cada escaneo).
+        if (ev.key === KEYS.CONFIG && ev.newValue) {
+          try { config = { ...config, ...JSON.parse(ev.newValue) }; } catch (e) {}
+        }
+        if (ev.key === KEYS.PROMOS && ev.newValue) {
+          try { const list = JSON.parse(ev.newValue); if (Array.isArray(list)) { promos = list; renderCurrentPromo(); } } catch (e) {}
+        }
       });
     }
 

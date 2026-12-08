@@ -384,7 +384,8 @@
         bdayGiftCap: Number(config.bdayGiftCap || 0),
         bdayGiftFixed: String(config.bdayGiftFixed || ''),
         chanceStepPesos: config.chanceStepPesos !== undefined ? Number(config.chanceStepPesos) : 10000,
-        chanceHintMax: config.chanceHintMax !== undefined ? Number(config.chanceHintMax) : 2000
+        chanceHintMax: config.chanceHintMax !== undefined ? Number(config.chanceHintMax) : 2000,
+        sec: config.sec && typeof config.sec === 'object' ? { ...config.sec } : {}
       };
     }
 

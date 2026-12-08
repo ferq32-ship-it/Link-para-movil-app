@@ -213,6 +213,8 @@
     let config = { ...DEFAULT_CONFIG, ...loadData(KEYS.CONFIG, {}) };
     let lastSyncedAt = Number(loadData(KEYS.LAST_SYNC, 0));
 
+    // Registro de movimientos que se guarda en cada equipo (Seguridad muestra hasta 30 días).
+    const AUDIT_KEEP = 2500;
     let cart = [];
     // Últimos productos pasados (para "Quitar último" con la tecla Supr).
     let lastScanStack = [];
@@ -262,18 +264,23 @@
     window.addEventListener('pagehide', () => { if (stockMovementsSaveTimer) flushStockMovementsSave(); });
     document.addEventListener('visibilitychange', () => { if (document.hidden && stockMovementsSaveTimer) flushStockMovementsSave(); });
 
-    function recordAuditEvent(kind, detail, amount = 0) {
+    // extra: datos de más para Seguridad (conteos, arqueos). Cada evento guarda el equipo y la hora con segundos.
+    function recordAuditEvent(kind, detail, amount = 0, extra) {
       const now = new Date();
+      let device = '';
+      try { device = deviceLabel(); } catch (e) {}
       auditLogs.unshift({
+        ...(extra && typeof extra === 'object' ? extra : {}),
         id: generateUniqueNumericId(),
         isoDate: now.toISOString(),
         dateStr: now.toLocaleDateString('es-AR'),
         timeStr: now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
         kind,
         detail,
-        amount: Number(amount || 0)
+        amount: Number(amount || 0),
+        device
       });
-      auditLogs = auditLogs.slice(0, 300);
+      auditLogs = auditLogs.slice(0, AUDIT_KEEP);
       saveData(KEYS.AUDIT, auditLogs);
     }
 

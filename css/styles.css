@@ -1493,3 +1493,37 @@
     .cust-card-price { font-size: 1.25rem; }
     .cust-card-price strong { font-size: 1.6rem; }
     .cust-card-note { font-size: 1rem; color: #3f3f46; margin-top: 6px; line-height: 1.4; }
+
+/* v20: Productos y Stock para el celular */
+#pmTop .pm-row { display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap; }
+#pmTop .pm-main-btns .btn { flex:1; min-width:110px; justify-content:center; }
+.pm-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+.pm-chip { background:#18181b; border:1px solid #3f3f46; color:#e4e4e7; border-radius:999px; padding:6px 12px; font-size:0.84rem; cursor:pointer; }
+.pm-chip.on { background:#fbbf24; border-color:#fbbf24; color:#111; font-weight:700; }
+.pm-selects { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+.pm-selects label { display:flex; flex-direction:column; gap:3px; font-size:0.75rem; color:#a1a1aa; flex:1; min-width:140px; }
+.pm-acts { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+.pm-small { padding:5px 10px !important; font-size:0.8rem !important; }
+.pm-count { font-size:0.78rem; color:#a1a1aa; margin:4px 0 6px; }
+.pm-card { background:#050505; border:1px solid #27272a; border-radius:12px; padding:10px 12px; margin-bottom:8px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.pm-card-main { flex:1; min-width:180px; cursor:pointer; }
+.pm-name { font-weight:700; font-size:1rem; color:#fff; }
+.pm-sub { font-size:0.74rem; color:#a1a1aa; }
+.pm-line { font-size:0.92rem; margin-top:3px; }
+.pm-card-btns { display:flex; gap:6px; }
+.pm-card-btns .btn { padding:9px 12px; font-size:0.9rem; }
+.pm-prow { display:flex; gap:8px; align-items:flex-start; padding:7px 0; border-bottom:1px solid #27272a; font-size:0.88rem; cursor:pointer; }
+.pm-prow.off { opacity:0.5; }
+.pm-prow input { margin-top:3px; width:18px; height:18px; flex-shrink:0; }
+@media (max-width: 600px) { .pm-card-btns { width:100%; } .pm-card-btns .btn { flex:1; justify-content:center; } }
+/* v20: Reposición para el celular */
+.rs-card { background:#050505; border:1px solid #27272a; border-radius:12px; padding:10px 12px; margin-bottom:10px; }
+.rs-head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
+.rs-head h4 { margin:0; color:#fbbf24; flex:1; min-width:140px; }
+.rs-head select { width:auto !important; padding:4px 6px !important; font-size:.8rem !important; }
+.rs-row { display:flex; gap:10px; align-items:center; padding:8px 0; border-top:1px solid #27272a; }
+.rs-info { flex:1; min-width:0; }
+.rs-qty { display:flex; align-items:center; gap:6px; font-weight:800; color:#34d399; font-size:.85rem; }
+.rs-qty input { width:74px; text-align:center; font-size:1.05rem; font-weight:800; padding:6px !important; }
+.rs-btns { display:flex; gap:8px; margin-top:8px; }
+.rs-btns .btn-green { flex:1; justify-content:center; }

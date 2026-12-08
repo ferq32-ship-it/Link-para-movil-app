@@ -39,9 +39,6 @@
 </div>
 </div>
 <div class="topbar-actions">
-<button class="btn" id="cashierStockAlertBtn" onclick="openCashierStockModal()" title="Ver aviso de poco stock para avisar reposición">
-          📦 Stock <span class="badge badge-low" id="cashierLowCountBadge" style="display:none; margin-left:4px; padding:1px 7px;">0</span>
-</button>
 <button class="btn btn-amber" id="ordersToReceiveBtn" onclick="openReceiveOrdersModal()" style="display:none;" title="Mercadería que está por llegar: contala y confirmá">
           📦 Pedidos por recibir (<span id="ordersToReceiveCount">0</span>)
         </button>
@@ -83,6 +80,7 @@
 </header>
 <main class="pos-grid">
 <section class="left-col">
+<div id="secTaskBanner" style="display:none;"></div>
 <div id="clubCloseBanner" style="display:none;"></div>
 <div id="ownerNotesBanner" style="display:none;"></div>
 <div class="scanner-box">
@@ -243,6 +241,11 @@
 <span id="mobLastUpdate" style="font-size:0.75rem; color:#71717a;">Actualizado recién</span>
 </div>
 <div id="mobPrizesWarn"></div>
+<div class="mob-card" style="margin-bottom:12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+<strong style="font-size:0.9rem; flex:1;">🔒 Seguridad</strong>
+<button class="btn" onclick="openSecurityModal()" type="button">Ver</button>
+<button class="btn btn-green" onclick="requestSurpriseCount()" type="button">💰 Pedir arqueo</button>
+</div>
 <div class="mob-card" style="margin-bottom:12px;">
 <strong style="font-size:0.9rem;">📝 Nota para la caja</strong>
 <div style="display:flex; gap:8px; margin-top:8px;">
@@ -707,6 +710,7 @@
 <button class="btn btn-amber" onclick="openProductLoader()">📋 Cargar productos</button>
 <button class="btn" onclick="manualSyncNow()">🔄 Sincronizar</button>
 <button class="btn btn-green" onclick="downloadFullBackup()">💾 Copia de Seguridad</button>
+<button class="btn" onclick="openSecurityModal()" title="Conteo ciego, cancelaciones, arqueos y DNI sospechosos">🔒 Seguridad</button>
 <button class="btn" onclick="closeModal('adminModal'); switchToMobileOwnerMode()" title="Resumen para controlar de un vistazo (ventas de hoy, para revisar, pedidos)">📱 Vista Dueño</button>
 <button class="btn" onclick="closeModal('adminModal')">Cerrar Panel ✕</button>
 </div>
@@ -723,8 +727,24 @@
 </div>
 <!-- TAB 1: PRODUCTS + PHOTO + WHATSAPP EXPORT -->
 <div class="tab-content active" id="tabProducts">
-<div style="margin-bottom:10px;"><button class="btn btn-amber" onclick="openBatchManager()">🥪 Tandas con vencimiento (sándwiches y otros)</button></div>
-<div id="adminLowStockBanner" style="display:none; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.45); border-radius:12px; padding:10px 16px; margin-bottom:12px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+<!-- v20: Productos y Stock pensado para el celular -->
+<div id="pmTop">
+<div class="pm-row"><input class="input-ctrl" id="pmSearch" placeholder="🔍 Buscar o escanear (nombre o código)" oninput="pmOnSearch()" onkeydown="if(event.key==='Enter') pmSearchEnter()" style="flex:1; min-width:0;"/><button class="btn btn-amber" onclick="pmScanToSearch()" title="Escanear con la cámara" type="button">📷</button></div>
+<div class="pm-row pm-main-btns"><button class="btn btn-white" onclick="pmOpenNew()" type="button">＋ Nuevo</button><button class="btn btn-amber" onclick="pmOpenPrices()" type="button">💲 Precios</button><button class="btn btn-green" onclick="pmOpenLoad()" type="button">📥 Cargar mercadería</button></div>
+<div id="pmFilters"></div>
+<div id="pmCards"></div>
+<details id="pmTools" style="margin-top:12px; background:#050505; border:1px solid #27272a; border-radius:12px; padding:10px 12px;">
+<summary style="cursor:pointer; font-weight:700;">🛠️ Más herramientas</summary>
+<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+<button class="btn" disabled id="pmUndoBtn" onclick="undoCatalogAction()" type="button">↩ Deshacer</button>
+<button class="btn btn-amber" onclick="openBatchManager()" type="button">🥪 Tandas con vencimiento</button>
+<button class="btn btn-mp" onclick="openTimedDiscountModal()" type="button">⏰ Descuento por tiempo</button>
+<button class="btn" onclick="openCombosModal()" style="border-color:#8b5cf6; color:#c4b5fd;" type="button">🎁 Combos / Packs</button>
+<button class="btn btn-green" onclick="exportCatalogForWhatsapp()" type="button">📤 Exportar catálogo WhatsApp</button>
+</div>
+</details>
+</div>
+<div id="adminLowStockBanner" data-off="1" style="display:none !important; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.45); border-radius:12px; padding:10px 16px; margin-bottom:12px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
 <span id="adminLowStockBannerText" style="color:#fca5a5; font-weight:700; font-size:0.9rem;">
             ⚠️ Hay productos con stock bajo
           </span>
@@ -732,10 +752,13 @@
             Ver productos a reponer
           </button>
 </div>
+<div class="modal-backdrop" id="prodEditModal">
+<div class="modal-box" style="max-width:680px; max-height:92vh; overflow-y:auto;">
+<div class="modal-head"><h3 id="prodEditTitle">Producto</h3><button class="btn" onclick="pmCloseEdit()" type="button">✕</button></div>
 <div style="background:#050505; border:1px solid #27272a; padding:14px; border-radius:12px; margin-bottom:14px;">
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
 <span style="font-size:0.86rem; font-weight:700; color:#e4e4e7;">
-              ➕ Agregar o Editar Producto (con aviso de Stock Mínimo y Vencimiento opcional)
+              Completá los datos y tocá Guardar (🏷️ guarda y prepara la etiqueta)
             </span>
 </div>
 <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap:8px; align-items:end;">
@@ -800,7 +823,10 @@
 </div>
 </div>
 </div>
-<div class="products-layout">
+<div style="display:flex; justify-content:flex-end; margin-top:-4px;"><button class="btn btn-red" id="prodDeleteBtn" onclick="pmDeleteFromEdit()" style="display:none;" type="button">🗑 Borrar producto</button></div>
+</div>
+</div>
+<div class="products-layout" style="display:none;">
 <aside class="folders-sidebar" id="foldersSidebar"></aside>
 <div>
 <div class="folder-context-bar">
@@ -988,21 +1014,15 @@
 </div>
 <!-- TAB: INTELLIGENT RESTOCK (MOBILE ADMIN) -->
 <div class="tab-content" id="tabRestock">
-<div style="background:#111827;border:1px solid #374151;border-radius:12px;padding:14px;margin-bottom:14px;">
-<h4 style="margin:0 0 7px;color:#fbbf24;">📦 Reposición semanal sugerida</h4>
-<div style="font-size:.84rem;color:#d4d4d8;line-height:1.5;">Calcula una propuesta por proveedor usando las ventas registradas, el stock actual y el stock mínimo. La recomendación se actualiza a medida que se acumulan ventas. <b>No genera pedidos ni modifica el stock:</b> vos revisás y decidís qué comprar.</div>
-<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center;">
-<label style="font-size:.82rem;color:#d4d4d8;">Mirar las ventas de los últimos
-              <select class="input-ctrl" id="restockCoverageDays" onchange="renderRestockSuggestions()" style="width:auto;display:inline-block;margin-left:5px;"><option value="7">7 días</option><option value="15">15 días</option><option selected="" value="30">30 días</option><option value="60">60 días</option><option value="90">90 días</option></select>
-</label>
-<button class="btn btn-white" onclick="renderRestockSuggestions()">🔄 Recalcular</button>
-<button class="btn btn-green" onclick="exportRestockCSV()">⬇️ Descargar pedido CSV</button>
-</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
+<label style="font-size:.85rem;color:#d4d4d8;">Ventas de <select class="input-ctrl" id="restockCoverageDays" onchange="renderRestockSuggestions()" style="width:auto;display:inline-block;padding:6px 8px;"><option value="7">7 días</option><option value="15">15 días</option><option selected="" value="30">30 días</option><option value="60">60 días</option><option value="90">90 días</option></select></label>
+<button class="btn" onclick="renderRestockSuggestions()" style="padding:6px 10px;font-size:.8rem;" type="button">🔄 Recalcular</button>
+<button class="btn btn-green" onclick="exportRestockCSV()" style="padding:6px 10px;font-size:.8rem;" type="button">⬇️ CSV</button>
 </div>
 <div id="adminOrdersTracking" style="margin-bottom:14px;"></div>
-<div class="ranking-grid" id="restockSummary" style="margin-bottom:14px;"></div>
+<div id="restockSummary" style="margin-bottom:10px;font-size:.8rem;color:#a1a1aa;"></div>
 <div id="restockSupplierGroups"></div>
-<div id="restockMethodNote" style="font-size:.78rem;color:#a1a1aa;margin-top:12px;line-height:1.5;"></div>
+<details style="margin-top:12px;"><summary style="cursor:pointer;font-size:.82rem;color:#a1a1aa;">ℹ️ Cómo se calcula</summary><div id="restockMethodNote" style="font-size:.78rem;color:#a1a1aa;margin-top:6px;line-height:1.5;"></div></details>
 </div><div class="tab-content" id="tabMaintenance">
 <div style="max-width:850px; margin:0 auto; background:#160b0b; border:1px solid #7f1d1d; padding:18px; border-radius:14px;">
 <h4 style="color:#fca5a5; margin-bottom:10px;">🧹 Reinicio de datos antes de abrir</h4>
@@ -1505,7 +1525,8 @@
 </div>
 </div>
 <!-- DISCREET CASHIER LOW STOCK BANNER -->
-<div id="cashierDiscreetAlert" onclick="openCashierStockModal()" style="display:none; position:fixed; bottom:18px; left:24px; background:#14120c; border:1px solid rgba(245,158,11,0.55); color:#fde68a; padding:10px 15px; border-radius:11px; font-size:0.86rem; font-weight:600; cursor:pointer; z-index:85; box-shadow:0 10px 28px rgba(0,0,0,0.8); max-width:440px;">
+<!-- v19: la cajera ya no ve el stock (lo maneja el dueño y no debe verlo para el conteo ciego). -->
+<div id="cashierDiscreetAlert" data-off="1" onclick="openCashierStockModal()" style="display:none !important; position:fixed; bottom:18px; left:24px; background:#14120c; border:1px solid rgba(245,158,11,0.55); color:#fde68a; padding:10px 15px; border-radius:11px; font-size:0.86rem; font-weight:600; cursor:pointer; z-index:85; box-shadow:0 10px 28px rgba(0,0,0,0.8); max-width:440px;">
 <span id="cashierDiscreetAlertText">📦 Aviso de stock bajo</span>
 <span style="margin-left:8px; text-decoration:underline; color:#fbbf24;">Ver</span>
 </div>
@@ -1796,6 +1817,8 @@
   <script src="js/18-tarjeta-y-control.js"></script>
   <script src="js/19-club-mes.js"></script>
   <script src="js/20-espera-y-ultimo.js"></script>
+  <script src="js/21-seguridad.js"></script>
+  <script src="js/22-productos-celu.js"></script>
 
 <script>
 if ("serviceWorker" in navigator) {

@@ -148,7 +148,7 @@
     };
     const MUTABLE_NAMES = Object.keys(SYNC_DEFS);
     const APPEND_NAMES = ['sales', 'cashOutflows', 'auditLogs', 'stockMovements'];
-    const FIRST_LOAD_LIMIT = { sales: 500, cashOutflows: 500, auditLogs: 300, stockMovements: 1000 };
+    const FIRST_LOAD_LIMIT = { sales: 500, cashOutflows: 500, auditLogs: 1500, stockMovements: 1000 };
     // Colecciones chicas que se bajan enteras (no necesitan índice en las reglas de Firebase).
     const FULL_FETCH = new Set(['winners', 'notes']);
 
@@ -521,6 +521,7 @@
       if (s.bdayGiftFixed !== undefined) config.bdayGiftFixed = String(s.bdayGiftFixed || '');
       if (s.chanceStepPesos !== undefined) config.chanceStepPesos = Number(s.chanceStepPesos);
       if (s.chanceHintMax !== undefined) config.chanceHintMax = Number(s.chanceHintMax) || 0;
+      if (s.sec && typeof s.sec === 'object') config.sec = { ...s.sec };
       saveData(KEYS.CONFIG, config);
       snapOf('shared').cfg = legacyWinners ? 'repush' : hashStr(stableStr(cloudClone(buildSharedConfig())));
       if (legacyWinners) setTimeout(() => { try { pushToCloud(); } catch (e) {} }, 0);
@@ -529,7 +530,7 @@
 
     function applyAppend(name, data, ctx) {
       const get = () => (name === 'sales' ? sales : (name === 'cashOutflows' ? cashOutflows : (name === 'auditLogs' ? auditLogs : stockMovements)));
-      const limit = { sales: 1500, cashOutflows: 1500, auditLogs: 300, stockMovements: 10000 }[name];
+      const limit = { sales: 1500, cashOutflows: 1500, auditLogs: AUDIT_KEEP, stockMovements: 10000 }[name];
       const byId = new Map(get().map(x => [String(x.id), x]));
       Object.values(data).forEach(rec => {
         if (!rec) return;
@@ -736,6 +737,7 @@
       safe('stock bajo', renderLowStockIndicators);
       safe('notas y ganadores', () => { renderOwnerNotesEverywhere(); updateWinnersBadge(); if (document.getElementById('clubWinnersBox')) renderClubWinners(); });
       safe('club del mes', renderClubMonthUi);
+      safe('seguridad', () => { renderSecTaskBanner(); checkSurpriseCount(); if (document.getElementById('securityModal')?.classList.contains('open')) renderSecurityModal(); });
       safe('pedidos y etiquetas', () => { ['mobOrdersTracking', 'adminOrdersTracking'].forEach(renderOrdersTracking); updateCashierBadges(); renderReceiveOrdersIfOpen(); });
       const adminOpen = document.getElementById('adminModal')?.classList.contains('open');
       if (adminOpen) {

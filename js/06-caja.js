@@ -394,7 +394,7 @@
           div.innerHTML = `
             <div>
               <strong>${escapeHtml(m.name)}</strong>
-              <div style="font-size:0.78rem; color:#a1a1aa;">Cód: ${escapeHtml(m.code)} · Stock: ${m.stock}</div>
+              <div style="font-size:0.78rem; color:#a1a1aa;">Cód: ${escapeHtml(m.code)}</div>
             </div>
             <strong>${formatMoney(m.price)}</strong>
           `;

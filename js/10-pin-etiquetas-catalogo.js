@@ -278,11 +278,9 @@
       if (document.getElementById('birthdayMinSpendInput')) {
         document.getElementById('birthdayMinSpendInput').value = config.birthdayMinMonthlySpend !== undefined ? config.birthdayMinMonthlySpend : 30000;
       }
-      document.getElementById('waBusinessPhoneInput').value = config.waBusinessPhone || '';
       try { fillMessageTemplateInputs(); } catch (e) {}
       try { fillBirthdayGiftInputs(); } catch (e) {}
       try { fillPrizePlanInputs(); renderClubWinners(); } catch (e) {}
-      document.getElementById('waMinDeliveryInput').value = config.waMinDelivery || 10000;
       document.getElementById('mpAliasInput').value = config.mpAlias || '';
       if (document.getElementById('deviceNameInput')) document.getElementById('deviceNameInput').value = config.deviceName || '';
       if (document.getElementById('pointEnabledInput')) document.getElementById('pointEnabledInput').checked = Boolean(config.pointEnabled);

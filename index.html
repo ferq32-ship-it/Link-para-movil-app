@@ -20,12 +20,6 @@
 <body>
 <!-- CASHIER INTERFACE -->
 <div id="cashierView">
-<div class="mobile-owner-banner">
-<span style="font-size:0.84rem; color:#e4e4e7;">¿Sos el dueño? Mirá el resumen del día.</span>
-<button class="btn btn-white" onclick="switchToMobileOwnerMode()" style="padding:7px 12px; font-size:0.82rem;">
-        📱 Abrir Vista Dueño
-      </button>
-</div>
 <header class="topbar">
 <div class="brand-lockup">
 <svg class="brand-icon" fill="none" style="width:46px; height:46px;" viewbox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
@@ -51,8 +45,8 @@
 <button class="btn btn-amber" id="winnersPendingBtn" onclick="openWinnersModal()" style="display:none;" title="Ganadores del sorteo y de fidelidad: avisarles y entregar el premio">
           🏆 Ganadores (<span id="winnersPendingCount">0</span>)
         </button>
-<button class="btn" onclick="openWhatsappOrderModal()" title="Armar pedido para WhatsApp con mínimo de $10.000">
-          🛵 Pedido WhatsApp
+<button class="btn btn-amber" id="arqueoPendingBtn" onclick="openSurpriseCountNow()" style="display:none;" title="El dueño pidió contar el efectivo del cajón: hacelo cuando puedas">
+          💰 Arqueo pedido
         </button>
 <div class="sync-pill" id="syncStatusPill" onclick="manualSyncNow()" title="Estado de conexión con la nube">
           💻 Modo Local
@@ -73,9 +67,10 @@
 <button class="btn btn-amber" onclick="lockEntryScreenNow()" title="Bloquear pantalla de la caja para que pida código de acceso">
           🔒 Bloquear
         </button>
-<button class="btn btn-white" onclick="openPinModal()">
+<button class="btn btn-white" id="topAdminBtn" onclick="openPinModal()">
           ⚙️ Admin
         </button>
+<button class="btn" id="topMoreBtn" onclick="toggleTopMore()" type="button">☰ Más<span id="topMoreCount"></span></button>
 </div>
 </header>
 <main class="pos-grid">
@@ -224,7 +219,7 @@
 <p style="font-size:0.86rem; color:#a1a1aa; margin-bottom:16px;">
           Ingresá tu PIN de administrador para ver ventas en vivo, alertas de stock y rotación desde el taller.
         </p>
-<input autocomplete="off" class="input-ctrl" id="mobPinInput" onkeydown="if(event.key==='Enter') verifyMobilePin()" placeholder="PIN" style="text-align:center; font-size:1.35rem; letter-spacing:0.3em; margin-bottom:14px;" type="password"/>
+<input autocomplete="off" class="input-ctrl" id="mobPinInput" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key==='Enter') verifyMobilePin()" placeholder="PIN" style="text-align:center; font-size:1.35rem; letter-spacing:0.3em; margin-bottom:14px;" type="password"/>
 <button class="btn btn-white btn-lg" onclick="verifyMobilePin()" style="width:100%;">
           Entrar al Panel
         </button>
@@ -460,41 +455,6 @@
 </div>
 </div>
 </div>
-<!-- WHATSAPP ORDER GENERATOR MODAL (MIN $10.000 FOR DELIVERY) -->
-<div class="modal-backdrop" id="whatsappOrderModal">
-<div class="modal-box" style="max-width:540px;">
-<div class="modal-head">
-<h3>🛵 Pedido por WhatsApp (Mínimo $10.000)</h3>
-<button class="btn" onclick="closeModal('whatsappOrderModal')">✕</button>
-</div>
-<p style="font-size:0.84rem; color:#a1a1aa; margin-bottom:12px;">
-        Armá el pedido para enviar a tu WhatsApp Business o coordinar con cadetes independientes. Si es para envío, el mínimo de mercadería es <strong>$10.000</strong>.
-      </p>
-<div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px;">
-<div>
-<label style="font-size:0.78rem; color:#a1a1aa; display:block; margin-bottom:4px;">Modalidad</label>
-<select class="input-ctrl" id="waDeliveryMode" onchange="renderWhatsappOrderPreview()">
-<option value="envio">Envío con cadete (Mín. $10.000)</option>
-<option value="retiro">Retiro en el local</option>
-</select>
-</div>
-<div>
-<label style="font-size:0.78rem; color:#a1a1aa; display:block; margin-bottom:4px;">Dirección o Cliente (opcional)</label>
-<input class="input-ctrl" id="waCustomerAddress" oninput="renderWhatsappOrderPreview()" placeholder="Ej: Calle 47 N° 1200" type="text"/>
-</div>
-</div>
-<div id="waMinimumStatus" style="padding:10px 12px; border-radius:10px; margin-bottom:12px; font-size:0.86rem; font-weight:700;"></div>
-<div class="form-group" style="margin-bottom:12px;">
-<label>Mensaje listo para WhatsApp</label>
-<textarea class="input-ctrl" id="waOrderTextArea" rows="7" style="font-size:0.86rem; line-height:1.4;"></textarea>
-</div>
-<div style="display:flex; gap:8px; flex-wrap:wrap;">
-<button class="btn" onclick="copyWhatsappOrderText()" style="flex:1;">📋 Copiar Texto</button>
-<button class="btn btn-green" onclick="sendWhatsappOrderLink()" style="flex:1;">💬 Abrir WhatsApp</button>
-<button class="btn btn-white" onclick="loadOrderItemsToCashierCart()">🛒 Pasar a Caja</button>
-</div>
-</div>
-</div>
 <!-- REGISTER CUSTOMER MODAL -->
 <div class="modal-backdrop" id="registerCustomerModal">
 <div class="modal-box" style="max-width:420px;">
@@ -689,7 +649,7 @@
 <p style="color:#a1a1aa; font-size:0.9rem; margin-bottom:14px;">
         Ingresá el código PIN de administrador para ver stock, precios y ventas del día.
       </p>
-<input autocomplete="off" class="input-ctrl" id="pinInput" onkeydown="if(event.key==='Enter') verifyPin()" placeholder="PIN" style="text-align:center; font-size:1.4rem; letter-spacing:0.3em; margin-bottom:14px;" type="password"/>
+<input autocomplete="off" class="input-ctrl" id="pinInput" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key==='Enter') verifyPin()" placeholder="PIN" style="text-align:center; font-size:1.4rem; letter-spacing:0.3em; margin-bottom:14px;" type="password"/>
 <button class="btn btn-white btn-lg" onclick="verifyPin()" style="width:100%;">
         Ingresar
       </button>
@@ -913,29 +873,17 @@
 </div>
 <!-- TAB 2: SALES REPORT + TURN CLOSE + REMOVED ITEMS AUDIT -->
 <div class="tab-content" id="tabSales">
-<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
-<div style="display:flex; gap:8px; flex-wrap:wrap;">
-<button class="btn btn-white" id="filterShift" onclick="renderSales('shift')">Turno Actual</button>
-<button class="btn" id="filterToday" onclick="renderSales('today')">Hoy (Diario)</button>
-<button class="btn" id="filterWeek" onclick="renderSales('week')">Últimos 7 días</button>
-<button class="btn" id="filterMonth" onclick="renderSales('month')">Mes (Mensual)</button>
-<button class="btn" id="filterAll" onclick="renderSales('all')">Todo el historial</button>
-</div>
-<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-<span style="font-size:0.78rem; color:#a1a1aa;">Antigüedad:</span>
-<select class="input-ctrl" id="archiveOlderThanDays" style="width:128px; padding:7px 8px; font-size:0.82rem;">
-<option value="30">Más de 30 días</option>
-<option selected="" value="60">Más de 60 días</option>
-<option value="90">Más de 90 días</option>
-<option value="180">Más de 180 días</option>
+<button class="btn btn-amber" onclick="openShiftCloseModal()" style="width:100%; justify-content:center; font-size:1.1rem; padding:14px; margin-bottom:12px;" type="button">🧾 Cierre de Turno</button>
+<label style="display:flex; align-items:center; gap:8px; margin-bottom:14px; font-size:0.9rem; color:#d4d4d8;">Ver:
+<select class="input-ctrl" id="salesPeriodSelect" onchange="renderSales(this.value)" style="flex:1; max-width:320px; font-size:1rem; font-weight:700;">
+<option value="shift">Turno actual</option>
+<option value="lastclose">Último cierre</option>
+<option value="today">Hoy</option>
+<option value="week">Últimos 7 días</option>
+<option value="month">Mes</option>
+<option value="all">Todo el historial</option>
 </select>
-<button class="btn" onclick="archiveOldSalesWithBackup()" style="padding:7px 11px; font-size:0.82rem; border-color:#38bdf8; color:#38bdf8;" title="Descarga respaldo JSON + CSV de las ventas antiguas y luego las limpia del historial activo">
-              📦 Archivar y Limpiar
-            </button>
-<button class="btn btn-amber" onclick="openShiftCloseModal()">🧾 Cierre de Turno</button>
-<button class="btn btn-green" onclick="exportSalesCSV()">📥 Descargar Excel / CSV</button>
-</div>
-</div>
+</label>
 <div class="stats-row stats-row-5">
 <div class="stat-card">
 <span>Total Vendido</span>
@@ -986,6 +934,16 @@
 </thead>
 <tbody id="adminAuditBody"></tbody>
 </table>
+<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:14px; padding-top:10px; border-top:1px solid #27272a;">
+<button class="btn btn-green" onclick="exportSalesCSV()" style="padding:6px 10px; font-size:0.8rem;" type="button">⬇️ Excel / CSV</button>
+<button class="btn" onclick="archiveOldSalesWithBackup()" style="padding:6px 10px; font-size:0.8rem; border-color:#38bdf8; color:#38bdf8;" title="Descarga respaldo de las ventas antiguas y las saca de este equipo" type="button">📦 Archivar</button>
+<select class="input-ctrl" id="archiveOlderThanDays" style="width:auto; padding:5px 8px; font-size:0.8rem;">
+<option value="30">más de 30 días</option>
+<option selected="" value="60">más de 60 días</option>
+<option value="90">más de 90 días</option>
+<option value="180">más de 180 días</option>
+</select>
+</div>
 </div>
 <!-- TAB 3: BUSINESS SUMMARY + ROTATION + PROFITABILITY (MOBILE) -->
 <div class="tab-content" id="tabRotation">
@@ -1325,20 +1283,8 @@
 </div>
 </div>
 <div style="background:#050505; border:1px solid #27272a; padding:18px; border-radius:12px;">
-<h4 style="margin-bottom:8px;">💬 WhatsApp Business y Cadetes (Mínimo $10.000)</h4>
-<p style="font-size:0.82rem; color:#a1a1aa; margin-bottom:12px;">
-              Configurá tu número de WhatsApp Business (con código de país, ej. 5493482...) y el mínimo para envío.
-            </p>
+<h4 style="margin-bottom:8px;">💬 Mensajes de WhatsApp</h4>
 <div class="form-group">
-<label>Número WhatsApp Business (solo números, con 549 adelante)</label>
-<input class="input-ctrl" id="waBusinessPhoneInput" placeholder="Ej: 5493482555555" type="text"/>
-</div>
-<div class="form-group">
-<label>Mínimo de Compra para Envío ($)</label>
-<input class="input-ctrl" id="waMinDeliveryInput" placeholder="10000" type="number" value="10000"/>
-</div>
-<button class="btn btn-green" onclick="saveWhatsappConfig()">Guardar WhatsApp</button>
-<div class="form-group" style="margin-top:14px; border-top:1px solid #27272a; padding-top:12px;">
 <label>Mensaje a proveedores (escribí {lista} donde va la lista)</label>
 <textarea class="input-ctrl" id="supplierMsgInput" rows="5" style="resize:vertical;"></textarea>
 </div>
@@ -1774,7 +1720,7 @@
           Ingresá el código de acceso para usar la caja o el panel.
         </p>
 </div>
-<input autocomplete="off" class="input-ctrl" id="entryCodeInput" onkeydown="if(event.key==='Enter'){ event.preventDefault(); verifyEntryAccessCode(); }" placeholder="Código de acceso" style="text-align:center; font-size:1.35rem; letter-spacing:0.28em; margin-bottom:12px;" type="password"/>
+<input autocomplete="off" class="input-ctrl" id="entryCodeInput" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key==='Enter'){ event.preventDefault(); verifyEntryAccessCode(); }" placeholder="Código de acceso" style="text-align:center; font-size:1.35rem; letter-spacing:0.28em; margin-bottom:12px;" type="password"/>
 <button class="btn btn-white btn-lg" onclick="verifyEntryAccessCode()" style="width:100%;" type="button">
         🔓 Entrar
       </button>
@@ -1799,7 +1745,6 @@
   <script src="js/00f-qr-real.js"></script>
   <script src="js/01-cloud-sync.js"></script>
   <script src="js/02-telegram-alertas.js"></script>
-  <script src="js/03-whatsapp-pedidos.js"></script>
   <script src="js/04-fidelizacion-club.js"></script>
   <script src="js/05-pantalla-doble-sync.js"></script>
   <script src="js/06-caja.js"></script>
@@ -1820,6 +1765,7 @@
   <script src="js/21-seguridad.js"></script>
   <script src="js/22-productos-celu.js"></script>
   <script src="js/23-admin-menu.js"></script>
+  <script src="js/24-control-dia-y-barra.js"></script>
 
 <script>
 if ("serviceWorker" in navigator) {

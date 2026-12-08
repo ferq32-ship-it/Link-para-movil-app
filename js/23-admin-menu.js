@@ -8,10 +8,10 @@
       { tab: 'tabRestock', icon: '🚚', label: 'Reposición' },
       { tab: 'tabCustomers', icon: '🎯', label: 'Clientes y Puntos' },
       { tab: 'tabRotation', icon: '📈', label: 'Resumen del negocio' },
-      { fn: 'openSecurityModal()', icon: '🔒', label: 'Seguridad' },
+      { tab: 'tabSecurity', icon: '🔒', label: 'Seguridad' },
       { tab: 'tabPromos', icon: '🎬', label: 'Promos 2da pantalla' },
       { tab: 'tabConfig', icon: '☁️', label: 'Nube, WhatsApp y PIN' },
-      { fn: 'openProductLoader()', icon: '📋', label: 'Cargar productos' },
+      { tab: 'tabDaily', icon: '✅', label: 'Control del día' },
       { tab: 'tabMaintenance', icon: '🧹', label: 'Mantenimiento' }
     ];
     function admSetup() {
@@ -36,7 +36,6 @@
         `<div class="adm-mini">
           <button class="btn btn-green" type="button" onclick="downloadFullBackup()">💾 Copia</button>
           <button class="btn" type="button" onclick="manualSyncNow()">🔄 Sincronizar</button>
-          <button class="btn" type="button" onclick="closeModal('adminModal'); switchToMobileOwnerMode()">📱 Vista Dueño</button>
         </div>`;
       bar.insertAdjacentElement('afterend', menu);
       admShowMenu();
@@ -54,6 +53,22 @@
     function admOpen(tabId) {
       const btn = document.querySelector(`#adminModal .tab-btn[onclick*="'${tabId}'"]`);
       switchAdminTab(tabId, btn);
+    }
+    // Secciones nuevas que no tienen pestaña vieja (Seguridad y Control del día).
+    function admEnsureTab(tabId) {
+      let el = document.getElementById(tabId);
+      if (el) return el;
+      const last = document.querySelector('#adminModal .tab-content:last-of-type') || document.querySelector('#adminModal .tab-content');
+      el = document.createElement('div');
+      el.className = 'tab-content'; el.id = tabId;
+      last.parentElement.insertBefore(el, last.nextSibling);
+      const tabs = document.querySelector('#adminModal .admin-tabs');
+      if (tabs && !tabs.querySelector(`[onclick*="'${tabId}'"]`)) {
+        const b = document.createElement('button');
+        b.className = 'tab-btn'; b.setAttribute('onclick', `switchAdminTab('${tabId}', this)`);
+        tabs.appendChild(b);
+      }
+      return el;
     }
     // Cualquier cambio de sección (desde el menú o desde otro lado) abre la sección a pantalla completa.
     if (typeof switchAdminTab === 'function') {

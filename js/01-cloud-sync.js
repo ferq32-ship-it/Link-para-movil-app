@@ -737,7 +737,7 @@
       safe('stock bajo', renderLowStockIndicators);
       safe('notas y ganadores', () => { renderOwnerNotesEverywhere(); updateWinnersBadge(); if (document.getElementById('clubWinnersBox')) renderClubWinners(); });
       safe('club del mes', renderClubMonthUi);
-      safe('seguridad', () => { renderSecTaskBanner(); checkSurpriseCount(); if (document.getElementById('securityModal')?.classList.contains('open')) renderSecurityModal(); });
+      safe('seguridad', () => { renderSecTaskBanner(); checkSurpriseCount(); if (adminSectionOpen('tabSecurity')) renderSecurityModal(); if (adminSectionOpen('tabDaily')) renderDailyTab(); updateTopMore(); });
       safe('pedidos y etiquetas', () => { ['mobOrdersTracking', 'adminOrdersTracking'].forEach(renderOrdersTracking); updateCashierBadges(); renderReceiveOrdersIfOpen(); });
       const adminOpen = document.getElementById('adminModal')?.classList.contains('open');
       if (adminOpen) {

@@ -119,8 +119,8 @@
       const v = String(value || '').trim();
       if (kind === 'pin') {
         if (!/^\d{6,12}$/.test(v)) return 'El PIN debe tener entre 6 y 12 números.';
-      } else if (v.length < 6) {
-        return 'El código debe tener al menos 6 caracteres.';
+      } else if (!/^\d{6,12}$/.test(v)) {
+        return 'El código debe tener entre 6 y 12 números (solo números).';
       }
       if (isWeakSecret(v) || /^(.)\1+$/.test(v)) return 'Es demasiado fácil de adivinar. Elegí otro.';
       return '';
@@ -254,11 +254,11 @@
         text: opts.forced
           ? (isPin
               ? 'Por seguridad tenés que elegir un PIN nuevo (6 a 12 números). No uses fechas ni números repetidos.'
-              : 'Por seguridad tenés que elegir un código de acceso nuevo (mínimo 6 caracteres).')
-          : (isPin ? 'Elegí un PIN nuevo (6 a 12 números).' : 'Elegí un código nuevo (mínimo 6 caracteres).'),
+              : 'Por seguridad tenés que elegir un código de acceso nuevo (6 a 12 números).')
+          : (isPin ? 'Elegí un PIN nuevo (6 a 12 números).' : 'Elegí un código nuevo (6 a 12 números).'),
         fields: [
-          { label: isPin ? 'PIN nuevo' : 'Código nuevo', inputmode: isPin ? 'numeric' : 'text' },
-          { label: 'Repetilo', inputmode: isPin ? 'numeric' : 'text' }
+          { label: isPin ? 'PIN nuevo' : 'Código nuevo', inputmode: 'numeric' },
+          { label: 'Repetilo', inputmode: 'numeric' }
         ],
         okText: 'Guardar',
         cancelable: !opts.forced,

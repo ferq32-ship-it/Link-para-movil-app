@@ -1,6 +1,16 @@
     /* =========================================================
        SALES REPORT, SHIFT CLOSE, AUDIT & ROTATION
        ========================================================= */
+    // "Último cierre": lo que se vendió entre el anteúltimo y el último cierre de turno (incluye ese cierre).
+    function lastCloseRange() {
+      const closes = sales.filter(s => s && s.entryType === 'SHIFT_CLOSE').map(s => Number(s.id || 0)).sort((a, b) => b - a);
+      return { to: closes[0] || 0, from: closes[1] || 0 };
+    }
+    function inLastClose(s) {
+      const r = lastCloseRange();
+      const id = Number(s.id || 0);
+      return r.to > 0 && id > r.from && id <= r.to;
+    }
     function filterSalesByPeriod(period) {
       const now = new Date();
       const todayStr = now.toLocaleDateString('es-AR');
@@ -9,6 +19,7 @@
 
       return sales.filter(s => {
         if (s.entryType === 'GIFT') return false;   // los regalos no son ventas (se ven aparte en el historial)
+        if (period === 'lastclose') return inLastClose(s);
         if (s.entryType === 'SHIFT_CLOSE') {
           if (period === 'shift') return false;
           if (period === 'today') return s.dateStr === todayStr;
@@ -31,6 +42,7 @@
       const cutoff = now.getTime() - daysMs;
 
       return sales.filter(s => {
+        if (period === 'lastclose') return inLastClose(s);
         if (period === 'shift') return Number(s.id || 0) > shiftCutoffId;
         if (period === 'today') return s.dateStr === todayStr;
         if (period === 'week' || period === 'month') return new Date(s.isoDate).getTime() >= cutoff;
@@ -51,6 +63,8 @@
       if (activeSalesFilter === 'week') document.getElementById('filterWeek')?.classList.add('btn-white');
       if (activeSalesFilter === 'month') document.getElementById('filterMonth')?.classList.add('btn-white');
       if (activeSalesFilter === 'all') document.getElementById('filterAll')?.classList.add('btn-white');
+      const periodSel = document.getElementById('salesPeriodSelect');
+      if (periodSel && periodSel.value !== activeSalesFilter) periodSel.value = activeSalesFilter;
 
       const rawPeriodRows = filterSalesByPeriod(activeSalesFilter);
       const salesOnly = rawPeriodRows.filter(s => !s.entryType);

@@ -258,8 +258,14 @@
         const c = compareMpWithSales(r.orders || [], sales, range);
         const hora = (t) => new Date(t).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
         const tipo = (k) => k === 'point' ? 'tarjeta' : 'QR';
-        let html = `<div style="font-size:0.86rem; margin-bottom:6px;">Entró por Mercado Pago ${range.label}: <strong>${formatMoney(c.totalMp)}</strong> · ${c.ok.length} cobro${c.ok.length === 1 ? '' : 's'} coinciden con ventas.</div>`;
-        if (!c.paidNoSale.length && !c.saleNoMp.length && !c.paidButVoided.length) {
+        // Ventas sin cobro confirmado: las del QR fijo / confirmadas a mano van aparte, sin alarma.
+        const manual = c.saleNoMp.filter(s => s.mpManual || !s.mpOrderId);
+        const unconfirmed = c.saleNoMp.filter(s => !(s.mpManual || !s.mpOrderId));
+        const noRecord = !(r.orders || []).length;
+        let html = noRecord
+          ? `<div style="font-size:0.9rem; margin-bottom:6px; color:#d4d4d8;">Mercado Pago no tiene registro de cobros de ${range.label === 'hoy' ? 'hoy' : 'ese día'}.</div>`
+          : `<div style="font-size:0.86rem; margin-bottom:6px;">Entró por Mercado Pago ${range.label}: <strong>${formatMoney(c.totalMp)}</strong> · ${c.ok.length} cobro${c.ok.length === 1 ? '' : 's'} coinciden con ventas.</div>`;
+        if (!noRecord && !c.paidNoSale.length && !unconfirmed.length && !c.paidButVoided.length) {
           html += '<div style="color:#34d399; font-weight:700;">✓ Todo coincide.</div>';
         }
         if (c.paidNoSale.length) {
@@ -270,10 +276,14 @@
           html += `<div style="color:#fbbf24; font-weight:700; margin-top:6px;">↩ Venta anulada pero cobrada: devolvé la plata desde Mercado Pago</div>` +
             c.paidButVoided.map(x => `<div style="font-size:0.8rem; padding:4px 0; border-top:1px solid #27272a;">${hora(x.o.at)} · ${tipo(x.o.kind)} · <strong>${formatMoney(x.o.paidAmount || x.o.amount)}</strong></div>`).join('');
         }
-        if (c.saleNoMp.length) {
-          html += `<div style="color:#fbbf24; font-weight:700; margin-top:6px;">⚠️ Ventas con QR o tarjeta sin cobro confirmado por Mercado Pago</div>` +
-            c.saleNoMp.map(s => `<div style="font-size:0.8rem; padding:4px 0; border-top:1px solid #27272a;">${escapeHtml(s.timeStr || '')} · ${escapeHtml(s.paymentMethod)}${s.mpManual ? ' (confirmada a mano)' : ''}${s.device ? ' · ' + escapeHtml(s.device) : ''} · <strong>${formatMoney(s.paymentMethod === 'Mixto' ? s.qrAmount : s.total)}</strong></div>`).join('') +
-            '<div style="font-size:0.74rem; color:#a1a1aa; margin-top:4px;">Pueden ser pagos con el QR fijo o transferencias: revisalos en la app de Mercado Pago.</div>';
+        if (unconfirmed.length && !noRecord) {
+          html += `<div style="color:#fbbf24; font-weight:700; margin-top:6px;">⚠️ Ventas con el QR de la caja que Mercado Pago no confirmó</div>` +
+            unconfirmed.map(s => `<div style="font-size:0.8rem; padding:4px 0; border-top:1px solid #27272a;">${escapeHtml(s.timeStr || '')} · ${escapeHtml(s.paymentMethod)}${s.device ? ' · ' + escapeHtml(s.device) : ''} · <strong>${formatMoney(s.paymentMethod === 'Mixto' ? s.qrAmount : s.total)}</strong></div>`).join('');
+        }
+        const grey = noRecord ? c.saleNoMp : manual;
+        if (grey.length) {
+          html += `<details style="margin-top:8px; color:#a1a1aa;"><summary style="cursor:pointer; font-size:0.82rem;">QR fijo o confirmadas a mano (${grey.length}) · revisalas en la app de Mercado Pago</summary>` +
+            grey.map(s => `<div style="font-size:0.78rem; padding:4px 0; border-top:1px solid #27272a; color:#a1a1aa;">${escapeHtml(s.timeStr || '')} · ${escapeHtml(s.paymentMethod)}${s.device ? ' · ' + escapeHtml(s.device) : ''} · ${formatMoney(s.paymentMethod === 'Mixto' ? s.qrAmount : s.total)}</div>`).join('') + '</details>';
         }
         box.innerHTML = html;
       } catch (e) {

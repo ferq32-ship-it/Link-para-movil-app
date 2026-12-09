@@ -210,6 +210,10 @@
     let rewards = loadData(KEYS.REWARDS, DEFAULT_REWARDS);
     let redemptions = loadData(KEYS.REDEMPTIONS, []);
     let promos = loadData(KEYS.PROMOS, DEFAULT_PROMOS);
+    // v23: animaciones pixel de la segunda pantalla (se sincronizan por la nube)
+    const ANIMS_KEY = 'paso_pos_anims_v1';
+    let pasoAnims = loadData(ANIMS_KEY, []);
+    if (!Array.isArray(pasoAnims)) pasoAnims = [];
     let config = { ...DEFAULT_CONFIG, ...loadData(KEYS.CONFIG, {}) };
     let lastSyncedAt = Number(loadData(KEYS.LAST_SYNC, 0));
 

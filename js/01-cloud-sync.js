@@ -144,13 +144,14 @@
       batches:     { list: () => productBatches,          keyOf: b => fbKey(b.id),   rec: cloudClone },
       winners:     { list: () => clubWinnersArr,          keyOf: w => fbKey(w.id),   rec: cloudClone },
       notes:       { list: () => ownerNotes,              keyOf: n => fbKey(n.id),   rec: cloudClone },
+      anims:       { list: () => pasoAnims,               keyOf: a => fbKey(a.id),   rec: cloudClone },
       shared:      { list: () => [buildSharedConfig()],   keyOf: () => 'cfg',        rec: cloudClone }
     };
     const MUTABLE_NAMES = Object.keys(SYNC_DEFS);
     const APPEND_NAMES = ['sales', 'cashOutflows', 'auditLogs', 'stockMovements'];
     const FIRST_LOAD_LIMIT = { sales: 500, cashOutflows: 500, auditLogs: 1500, stockMovements: 1000 };
     // Colecciones chicas que se bajan enteras (no necesitan índice en las reglas de Firebase).
-    const FULL_FETCH = new Set(['winners', 'notes']);
+    const FULL_FETCH = new Set(['winners', 'notes', 'anims']);
 
     function snapOf(name) { return syncState.snap[name] || (syncState.snap[name] = {}); }
     function recHash(name, item) { return hashStr(stableStr(SYNC_DEFS[name].rec(item))); }
@@ -522,6 +523,12 @@
       if (s.chanceStepPesos !== undefined) config.chanceStepPesos = Number(s.chanceStepPesos);
       if (s.chanceHintMax !== undefined) config.chanceHintMax = Number(s.chanceHintMax) || 0;
       if (s.sec && typeof s.sec === 'object') config.sec = { ...s.sec };
+      if (s.people && typeof s.people === 'object') config.people = (Array.isArray(s.people) ? s.people : Object.values(s.people)).filter(x => x && x.id).map(x => ({ ...x }));
+      else if (Number(s.peopleN) === 0 && s.peopleN !== undefined) config.people = [];
+      if (s.legacyEntryOff !== undefined) config.legacyEntryOff = Boolean(s.legacyEntryOff);
+      if (s.rewardPct !== undefined) config.rewardPct = Number(s.rewardPct) || 4;
+      if (s.animOn !== undefined) config.animOn = s.animOn !== false;
+      if (s.animShuffle !== undefined) config.animShuffle = Boolean(s.animShuffle);
       saveData(KEYS.CONFIG, config);
       snapOf('shared').cfg = legacyWinners ? 'repush' : hashStr(stableStr(cloudClone(buildSharedConfig())));
       if (legacyWinners) setTimeout(() => { try { pushToCloud(); } catch (e) {} }, 0);
@@ -702,8 +709,8 @@
         syncState.cursors.__loaded = 1;
         syncState.metaSeen = Number(meta.updatedAt || 0);
         // guardar en este equipo lo que llegó
-        const KEYMAP = { winners: WINNERS_KEY, notes: NOTES_KEY, orders: ORDERS_KEY, batches: BATCHES_KEY, products: KEYS.PRODUCTS, customers: KEYS.CUSTOMERS, folders: KEYS.FOLDERS, rewards: KEYS.REWARDS, redemptions: KEYS.REDEMPTIONS, sales: KEYS.SALES, cashOutflows: KEYS.CASHOUTS, auditLogs: KEYS.AUDIT, stockMovements: KEYS.STOCK_MOVEMENTS };
-        const VARS = { winners: () => clubWinnersArr, notes: () => ownerNotes, orders: () => purchaseOrders, batches: () => productBatches, products: () => products, customers: () => customers, folders: () => folders, rewards: () => rewards, redemptions: () => redemptions, sales: () => sales, cashOutflows: () => cashOutflows, auditLogs: () => auditLogs, stockMovements: () => stockMovements };
+        const KEYMAP = { anims: ANIMS_KEY, winners: WINNERS_KEY, notes: NOTES_KEY, orders: ORDERS_KEY, batches: BATCHES_KEY, products: KEYS.PRODUCTS, customers: KEYS.CUSTOMERS, folders: KEYS.FOLDERS, rewards: KEYS.REWARDS, redemptions: KEYS.REDEMPTIONS, sales: KEYS.SALES, cashOutflows: KEYS.CASHOUTS, auditLogs: KEYS.AUDIT, stockMovements: KEYS.STOCK_MOVEMENTS };
+        const VARS = { anims: () => pasoAnims, winners: () => clubWinnersArr, notes: () => ownerNotes, orders: () => purchaseOrders, batches: () => productBatches, products: () => products, customers: () => customers, folders: () => folders, rewards: () => rewards, redemptions: () => redemptions, sales: () => sales, cashOutflows: () => cashOutflows, auditLogs: () => auditLogs, stockMovements: () => stockMovements };
         Object.keys(ctx.changed).forEach(n => { if (KEYMAP[n]) saveData(KEYMAP[n], VARS[n]()); });
         if (ctx.touched.size || needFullStock) saveData(KEYS.PRODUCTS, products);
         persistSyncState();

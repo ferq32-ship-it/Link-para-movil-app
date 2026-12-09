@@ -560,6 +560,7 @@
       const c = document.createElement('canvas'); c.width = W; c.height = H;
       const ctx = c.getContext('2d');
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+      if (opts.mode === 'price' && typeof drawShelfLabelV23 === 'function') { drawShelfLabelV23(ctx, W, H, opts); return c; }
       ctx.fillStyle = '#000'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       const pad = Math.round(H * 0.07);
       let y = pad;
@@ -677,13 +678,13 @@
       const code = selectedLabelCodes()[0];
       const p = products.find(x => String(x.code) === String(code));
       if (!p) { img.removeAttribute('src'); return; }
-      img.src = labelDataUrl({ mode: 'price', name: p.name, price: Number(p.price || 0) }, getLabelSettings());
+      img.src = labelDataUrl({ mode: 'price', name: p.name, price: Number(p.price || 0), code: p.code }, getLabelSettings());
     }
     function printSelectedLabels() {
       const codes = selectedLabelCodes();
       if (!codes.length) { showToast('Elegí al menos un producto', true); return; }
       const st = getLabelSettings();
-      const urls = codes.map(c => { const p = products.find(x => String(x.code) === String(c)); return p ? labelDataUrl({ mode: 'price', name: p.name, price: Number(p.price || 0) }, st) : null; }).filter(Boolean);
+      const urls = codes.map(c => { const p = products.find(x => String(x.code) === String(c)); return p ? labelDataUrl({ mode: 'price', name: p.name, price: Number(p.price || 0), code: p.code }, st) : null; }).filter(Boolean);
       if (!printLabelImages(urls, st, 'Etiquetas de precio')) return;
       labelsAwaitingConfirm = codes;
       renderPendingLabels();

@@ -107,8 +107,7 @@
           <button class="btn pm-small" type="button" onclick="promptNewSubfolder('${escAttr(sup)}')">➕ Carpeta</button>
           <button class="btn pm-small" type="button" onclick="renameSupplier('${escAttr(sup)}')">✎</button>
           <button class="btn btn-red pm-small" type="button" onclick="deleteSupplier('${escAttr(sup)}')">🗑</button>`;
-      else acts = `<button class="btn btn-amber pm-small" type="button" onclick="pmOpenPrices('${escAttr(sup)}','${escAttr(cat)}')">💲 Aumentar esta carpeta</button>
-          <button class="btn pm-small" type="button" onclick="renameSubfolder('${escAttr(sup)}','${escAttr(cat)}')">✎</button>
+      else acts = `<button class="btn pm-small" type="button" onclick="renameSubfolder('${escAttr(sup)}','${escAttr(cat)}')">✎</button>
           <button class="btn btn-red pm-small" type="button" onclick="deleteSubfolder('${escAttr(sup)}','${escAttr(cat)}')">🗑</button>`;
       html += `<div class="pm-acts">${acts}</div>`;
       box.innerHTML = html;

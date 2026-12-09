@@ -17,10 +17,13 @@
         cardAmount: (typeof cardAmount !== 'undefined') ? cardAmount : 0,
         customerInfo: cust ? {
           name: cust.name,
+          firstName: cust.firstName || String(cust.name || '').trim().split(/\s+/)[0] || '',
           dni: cust.dni,
           points: cust.points,
+          chances: (typeof chancesFor === 'function') ? chancesFor(cust, localYM(new Date())) : Number(cust.chances || 0),
           earnedNow,
-          chanceNeed: chanceNeedFor(getCartTotal())
+          chanceNeed: chanceNeedFor(getCartTotal()),
+          ...((typeof canjesForScreen === 'function') ? canjesForScreen(cust) : {})
         } : null,
         extra,
         // La config y las promos NO viajan en cada escaneo (pesan mucho por las fotos): la pantalla del

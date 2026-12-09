@@ -684,23 +684,26 @@
       const map = {};
 
       sales.forEach(s => {
-        if (s.entryType) return;
+        if (s.entryType || s.voidedBy || s.voidOf) return;
         if (!s.customerDni || !s.isoDate) return;
         if (new Date(s.isoDate).getTime() < cutoff) return;
         const pts = Number(s.pointsEarned || 0);
+        const spent = Number(s.total || 0);
         if (!map[s.customerDni]) {
           map[s.customerDni] = {
             dni: s.customerDni,
             name: s.customerName || 'Cliente',
             weekPoints: 0,
+            spent: 0,
             purchases: 0
           };
         }
         map[s.customerDni].weekPoints += pts;
+        map[s.customerDni].spent += spent;
         map[s.customerDni].purchases += 1;
       });
 
-      const ranked = Object.values(map).sort((a, b) => b.weekPoints - a.weekPoints);
+      const ranked = Object.values(map).filter(x => x.spent > 0).sort((a, b) => (b.spent - a.spent) || (b.purchases - a.purchases));
       if (ranked.length === 0) {
         box.innerHTML = `<span style="color:#71717a;">Todavía no hay compras con puntos en los últimos 7 días.</span>`;
         return;
@@ -717,7 +720,7 @@
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.06);">
             <span style="cursor:pointer;" onclick="openCustomerProfileModal('${escAttr(c.dni)}')" title="Ver ficha y consumo habitual">${medal} <strong>${escapeHtml(c.name)}</strong> <span style="color:#a1a1aa; font-size:0.76rem;">(${c.purchases} comp.)</span></span>
             <div style="display:flex; align-items:center; gap:6px;">
-              <span class="badge badge-cash">+${c.weekPoints} pts</span>
+              <span class="badge badge-cash">${formatMoney(c.spent)}</span>
               ${waBtn}
             </div>
           </div>
@@ -747,8 +750,8 @@
         if (localYM(s.isoDate) !== ymStr) return;
         const e = get(String(s.customerDni), s.customerName);
         const p = Number(s.pointsEarned || 0);
-        e.sp += p; e.sn += 1;
-        if (p > 0) { const t = new Date(s.isoDate).getTime(); if (t > e.reachedAt) e.reachedAt = t; }
+        e.sp += p; e.sn += 1; e.st = Number(e.st || 0) + Number(s.total || 0);
+        if (Number(s.total || 0) > 0) { const t = new Date(s.isoDate).getTime(); if (t > e.reachedAt) e.reachedAt = t; }
       });
       customers.forEach(c => {
         if (!c || !c.dni) return;
@@ -762,12 +765,13 @@
       return Object.values(map).map(e => {
         const ms = e.ms || {};
         const msPts = Number(ms.points || 0), msN = Number(ms.purchases || 0), msTotal = Number(ms.total || 0);
-        let pts = Math.max(e.sp, msPts);
-        // Ventas viejas que ya no están en este equipo: se estiman por el total del mes.
-        if (msN > e.sn && rate > 0) pts = Math.max(pts, Math.floor(msTotal / rate));
-        return { dni: e.dni, name: e.name, monthPoints: pts, purchases: Math.max(e.sn, msN), reachedAt: e.reachedAt || Infinity };
-      }).filter(x => x.monthPoints > 0)
-        .sort((a, b) => (b.monthPoints - a.monthPoints) || (b.purchases - a.purchases) || (a.reachedAt - b.reachedAt));
+        // v23 (pedido del dueño): gana el que más PLATA gastó en el mes, aunque canjee.
+        // Los puntos del mes se muestran como plata gastada ÷ pesos por punto (así coinciden con el criterio).
+        const spent = Math.max(Number(e.st || 0), msTotal);
+        const pts = rate > 0 ? Math.floor(spent / rate) : Math.max(e.sp, msPts);
+        return { dni: e.dni, name: e.name, spent, monthPoints: pts, purchases: Math.max(e.sn, msN), reachedAt: e.reachedAt || Infinity };
+      }).filter(x => x.spent > 0)
+        .sort((a, b) => (b.spent - a.spent) || (b.purchases - a.purchases) || (a.reachedAt - b.reachedAt));
     }
 
     function selectRankingMonthMode(mode) {

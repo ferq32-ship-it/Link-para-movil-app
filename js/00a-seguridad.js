@@ -385,7 +385,14 @@
         bdayGiftFixed: String(config.bdayGiftFixed || ''),
         chanceStepPesos: config.chanceStepPesos !== undefined ? Number(config.chanceStepPesos) : 10000,
         chanceHintMax: config.chanceHintMax !== undefined ? Number(config.chanceHintMax) : 2000,
-        sec: config.sec && typeof config.sec === 'object' ? { ...config.sec } : {}
+        sec: config.sec && typeof config.sec === 'object' ? { ...config.sec } : {},
+        // v23: personas con código propio, código general apagado, % de devolución de canjes, animaciones
+        people: Array.isArray(config.people) ? config.people.map(x => ({ ...x })) : [],
+        peopleN: Array.isArray(config.people) ? config.people.length : 0,
+        legacyEntryOff: Boolean(config.legacyEntryOff),
+        rewardPct: config.rewardPct !== undefined ? Number(config.rewardPct) : 4,
+        animOn: config.animOn !== false,
+        animShuffle: Boolean(config.animShuffle)
       };
     }
 

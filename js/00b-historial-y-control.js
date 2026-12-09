@@ -87,7 +87,20 @@
     let dailyNames = loadData(DAILY_NAMES_KEY, {});
     if (!dailyNames || typeof dailyNames !== 'object') dailyNames = {};
 
-    function saveDailyDay(day) { if (dailyStats[day]) saveData(DAILY_PREFIX + day, dailyStats[day]); }
+    // v23: en este equipo, los días de hace más de ~6 meses se guardan sin el detalle por producto
+    // (solo totales). La nube conserva el detalle completo. Así la memoria del navegador no se llena.
+    const DAILY_DETAIL_DAYS = 200;
+    function dailyIsOld(day) { return day < localDateStamp(new Date(Date.now() - DAILY_DETAIL_DAYS * 86400000)); }
+    function dailyCompact(day, v) {
+      if (!v || !v.i || !dailyIsOld(day)) return v;
+      const c = Object.assign({}, v); delete c.i; c.slim = 1; return c;
+    }
+    function saveDailyDay(day) {
+      if (!dailyStats[day]) return;
+      dailyStats[day] = dailyCompact(day, dailyStats[day]);
+      saveData(DAILY_PREFIX + day, dailyStats[day]);
+    }
+    try { Object.keys(dailyStats).forEach(d => { if (dailyStats[d].i && dailyIsOld(d)) saveDailyDay(d); }); } catch (e) {}
     function markDailyDirty(day) {
       const d = loadData(DAILY_DIRTY_KEY, {}); d[day] = 1; saveData(DAILY_DIRTY_KEY, d);
     }
@@ -211,11 +224,12 @@
           const r = await fetchT(fbRawUrl(DAILY_CLOUD_PATH + '/' + day), { cache: 'no-store' });
           if (!r.ok) throw new Error('HTTP ' + r.status);
           const remote = await r.json();
-          let keep = (remote && Number(remote.n || 0) > Number(local.n || 0)) ? remote : local;
+          let keep = (remote && (Number(remote.n || 0) > Number(local.n || 0) || (local.slim && remote.i && Number(remote.n || 0) >= Number(local.n || 0)))) ? remote : local;
           const zs = new Set([...((local && local.z) || []), ...((remote && remote.z) || [])]);
           if (zs.size) keep = Object.assign({}, keep, { z: Array.from(zs), zu: Math.max(Number(local.zu || 0), Number((remote && remote.zu) || 0)) });
           dailyStats[day] = keep; saveDailyDay(day);
-          if (!remote || JSON.stringify(remote) !== JSON.stringify(keep)) {
+          if (keep.slim && remote) { /* copia resumida: la nube ya tiene el detalle */ }
+          else if (!remote || JSON.stringify(remote) !== JSON.stringify(keep)) {
             const w = await fetchT(fbRawUrl(DAILY_CLOUD_PATH + '/' + day), {
               method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(keep)
             });
@@ -597,15 +611,8 @@
             <span style="color:${e.daysLeft < 0 ? '#f87171' : '#fbbf24'}; white-space:nowrap;">${escapeHtml(whenText(e.daysLeft))} · ${e.remaining} u.</span>
           </div>`).join('') + '</div>';
       }
-      const todayStr = new Date().toLocaleDateString('es-AR');
-      const items = auditLogs.filter(a => a && a.dateStr === todayStr && REVIEW_KINDS[a.kind]);
-      if (items.length) {
-        const counts = {};
-        items.forEach(a => { counts[a.kind] = (counts[a.kind] || 0) + 1; });
-        html += '<div class="mob-card"><div style="font-size:.78rem;color:#a1a1aa;margin-bottom:8px;">' +
-          Object.entries(counts).map(([k, n]) => n + ' · ' + escapeHtml(REVIEW_KINDS[k])).join(' — ') + '</div>' +
-          items.slice(0, 12).map(a => `<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #27272a;"><div style="min-width:0;"><span class="badge badge-low">${escapeHtml(REVIEW_KINDS[a.kind])}</span><div style="font-size:.8rem;margin-top:3px;">${escapeHtml(a.detail || '')}</div><div style="font-size:.7rem;color:#a1a1aa;">🕒 ${escapeHtml(a.timeStr || '')}</div></div>${Number(a.amount) ? `<strong style="white-space:nowrap;">${formatMoney(a.amount)}</strong>` : ''}</div>`).join('') + '</div>';
-      }
+      // v23: los movimientos a revisar tienen su botón "✓ Revisado" (26-v23-arreglos.js).
+      if (typeof reviewItemsHtml === 'function') html += reviewItemsHtml();
       host.innerHTML = html || '<div class="mob-card" style="color:#34d399; text-align:center;">✓ Sin novedades para revisar hoy.</div>';
     }
 

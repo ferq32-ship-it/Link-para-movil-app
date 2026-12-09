@@ -139,14 +139,21 @@
     }
     function winnerMessage(w) {
       const c = customers.find(x => String(x.dni) === String(w.dni));
-      const first = String((c && c.name) || w.name || '').trim().split(/\s+/)[0] || '';
+      const first = String((c && c.firstName) || (c && c.name) || w.name || '').trim().split(/\s+/)[0] || '';
       const prize = winnerPrize(w);
+      if (w.kind === 'fidelidad') {
+        // v23: sin montos; los puntos salen de la plata gastada ÷ pesos por punto (como el ranking).
+        let pts = Number(w.points || 0);
+        try { const r = computeRankingForYearMonth(w.ym).find(x => String(x.dni) === String(w.dni)); if (r) pts = r.monthPoints; } catch (e) {}
+        const l = [`¡Felicitaciones ${first || ''}! 🏆 Sos el cliente del mes de ${String(winnerMonthLabel(w)).split(' ')[0]} en Paso: sumaste ${Number(pts).toLocaleString('es-AR')} puntos con tus compras. ¡Gracias por confiar en nosotros!`];
+        if (prize) l.push('', 'Tu premio: *' + prize.toLocaleUpperCase('es-AR') + '*');
+        l.push('', 'Pasá a retirarlo con tu DNI. ¡Te esperamos!', 'Paso — Bebidas y Mini Market');
+        return l.join('\n');
+      }
       const lines = [
-        (first ? `Buen día ${first}, ¡felicidades! ` : 'Buen día, ¡felicidades! ') + (w.kind === 'fidelidad' ? '🏆' : '🎉'),
+        (first ? `Buen día ${first}, ¡felicidades! ` : 'Buen día, ¡felicidades! ') + '🎉',
         '',
-        w.kind === 'fidelidad'
-          ? `Saliste en el 1.º puesto del ranking de puntos de ${winnerMonthLabel(w)} del Club Paso.`
-          : `Saliste en ${placeText(w.place)} del sorteo de ${winnerMonthLabel(w)} del Club Paso.`
+        `Saliste en ${placeText(w.place)} del sorteo de ${winnerMonthLabel(w)} del Club Paso.`
       ];
       if (prize) lines.push('', 'Ganaste:', '*' + prize.toLocaleUpperCase('es-AR') + '*');
       lines.push('', 'Pasá por el local con tu DNI a retirar tu premio. ¡Te esperamos!', 'Paso — Bebidas y Mini Market');

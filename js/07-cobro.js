@@ -157,6 +157,15 @@
         mpPollTimer = setInterval(checkMpOrderOnce, 2500);
       } catch (e) {
         if (seq !== mpSeq) return;
+        if (e && e.busy) {
+          // Otro equipo tiene un QR esperando pago: no se pisa (si no, se le cancela el cobro).
+          activeMpQrPayload = null; mpPending = false;
+          renderQrInto(box, null);
+          setMpStatus(kind, '⏳ ' + e.message, 'warn');
+          showMpRetry(kind, true);
+          broadcastState('QR_SHOW');
+          return;
+        }
         showStaticQr(kind, '⚠️ ' + e.message + ' Cobrá con el QR fijo y confirmá a mano.', 'warn');
         showMpRetry(kind, true);
       }
@@ -524,6 +533,7 @@
         saveData(KEYS.CUSTOMERS, customers);
         loyaltySummaryForScreen = {
           name: cust.name,
+          firstName: cust.firstName || String(cust.name || '').trim().split(/\s+/)[0] || '',
           earnedPoints,
           newBalance: cust.points
         };
@@ -542,7 +552,8 @@
         customerDni: cust ? cust.dni : '',
         customerName: cust ? cust.name : '',
         pointsEarned: earnedPoints,
-        device: deviceLabel()
+        device: deviceLabel(),
+        by: (typeof currentPersonName === 'function') ? currentPersonName() : ''
       };
       if (mpInfo && mpInfo.mpOrderId) { saleRecord.mpOrderId = mpInfo.mpOrderId; saleRecord.mpPaymentId = mpInfo.mpPaymentId || ''; }
       if (mpInfo && mpInfo.mpManual) saleRecord.mpManual = true;

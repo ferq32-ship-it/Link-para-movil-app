@@ -1589,7 +1589,7 @@ body.pxv23 .cust-row-canje { color: #ff8fb4; }
 body.pxv23 .cust-row-canje .cust-row-sub { color: #ff8fb4; font-size: 1.15rem; }
 body.pxv23 .cust-summary-box { background: #0b0b24; border: none; justify-content: flex-start; gap: 12px; padding: 10px 0; }
 body.pxv23 .cust-total-lbl, body.pxv23 .cust-total-val { display: none; }
-body.pxv23 .px-total { width: 100%; height: auto; aspect-ratio: 160 / 34; image-rendering: pixelated; display: block; margin-top: auto; }
+body.pxv23 .px-total { width: 100%; height: auto; aspect-ratio: 160 / 34; image-rendering: pixelated; display: block; margin-top: auto; flex: none; }
 body.pxv23 .px-socio { border: 2px solid #2c2c5a; border-radius: 10px; padding: 12px 14px; font-size: 1.25rem; color: #eeeef5; }
 body.pxv23 .px-socio-row { display: flex; align-items: center; gap: 10px; margin: 4px 0; }
 body.pxv23 .px-ico { width: 26px; height: auto; image-rendering: pixelated; flex: none; }
@@ -1659,3 +1659,29 @@ body.pxv23 .cust-qr-card, body.pxv23 .cust-card-card { align-self: center; }
 #bizV23 .bz-chip { padding: 8px 4px; font-weight: 800; }
 #custV23 #prizesWarnBox { display: none !important; }
 body.pxv23 .px-fs-pill { position: fixed; right: 14px; bottom: 12px; z-index: 50; background: rgba(0,0,0,0.6); color: #a1a1aa !important; font-size: 0.85rem !important; padding: 6px 12px; border-radius: 10px; }
+
+/* ===== v24: packs, descuentos, ahorro, vuelto, club y promos en la compra ===== */
+.v24-before { color: #a1a1aa; }
+.v24-save { font-size: 0.78rem; color: #86efac; margin-top: 2px; }
+.v24-pack-items { font-size: 0.8rem; color: #c4b5fd; margin-top: 2px; }
+.v24-x { color: #fbbf24; }
+tr.cart-pack { background: rgba(139, 92, 246, 0.10); }
+tr.cart-pack-hint td { font-size: 0.82rem; color: #fde68a; padding-top: 4px; padding-bottom: 6px; }
+body.pxv23 .cust-row-main { display: flex; flex-direction: column; gap: 2px; }
+body.pxv23 .cust-row-items { font-size: 1.05rem; color: #b9b9ef; padding-left: 2px; }
+body.pxv23 .cust-row-before { font-size: 1.05rem; color: #8f8fd0; }
+body.pxv23 .cust-row-pack .cust-row-name { color: #ffd23f; font-weight: 800; }
+body.pxv23 .cust-row-pct { color: #4ee6c0; font-weight: 800; font-size: 1.2rem; }
+body.pxv23 .cust-items-box { position: relative; }
+body.pxv23 .px-canje-full { border: 2px solid #ff5d8f; border-radius: 12px; padding: 14px 18px; font-size: 1.45rem; color: #eeeef5; margin-top: 10px; }
+body.pxv23 .px-canje-more { color: #4ee6c0; font-size: 1.05rem; margin-top: 6px; }
+body.pxv23 .cust-summary-box { overflow: hidden; min-height: 0; }
+body.pxv23 .px-mini { flex: 1 1 0; min-height: 0; align-self: stretch; width: 100%; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+body.pxv23 .px-mini canvas { height: auto; aspect-ratio: 16 / 9; image-rendering: pixelated; border-radius: 8px; }
+body.pxv23 .px-save { color: #ffd23f; font-size: 1.4rem; font-weight: 800; text-align: right; }
+body.pxv23 .px-packhint { border: 2px dashed #ffd23f; border-radius: 10px; padding: 8px 12px; font-size: 1.2rem; color: #fff3b0; }
+body.pxv23 .px-cash { background: #ffd23f; color: #141414; border-radius: 12px; padding: 10px 14px; font-size: 1.3rem; text-align: center; }
+body.pxv23 .px-cash-big { font-size: 2.2rem; font-weight: 900; letter-spacing: 0.02em; }
+body.pxv23 .px-club { display: flex; align-items: center; gap: 14px; border: 2px solid #4ee6c0; border-radius: 12px; padding: 10px 12px; font-size: 1.15rem; color: #eeeef5; background: #0f0f33; }
+body.pxv23 .px-club img { width: 110px; height: 110px; background: #fff; border-radius: 8px; padding: 4px; flex: none; }
+body.pxv23 .px-club-t { color: #4ee6c0; font-weight: 900; margin-bottom: 4px; }

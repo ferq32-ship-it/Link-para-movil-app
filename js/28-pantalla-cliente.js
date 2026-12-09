@@ -154,16 +154,20 @@
       document.body.classList.toggle('px-cart-open', inCart);
       if (!inCart) { stopCartPlayers(); if (custPlayer) custPlayer.start(); return; }
       if (custPlayer) custPlayer.stop();
-      // Canjes en la lista, destacados (transparencia: el cliente ve todo canje)
-      const rows = document.querySelectorAll('#custItemsList .cust-row');
-      state.cart.forEach((it, i) => {
-        if (!it || !Number(it.redeemPts) || !rows[i]) return;
-        rows[i].classList.add('cust-row-canje');
-        const sub = rows[i].querySelector('.cust-row-sub');
-        if (sub) sub.innerHTML = `🎁 CANJE · −${Number(it.redeemPts) * Number(it.qty || 1)} pts`;
-      });
-      // Total en pixel
-      let total = 0; state.cart.forEach(it => { total += Number(it.price || 0) * Number(it.qty || 0); });
+      // v24: la lista, el total y el ahorro vienen calculados de la caja (state.extra.view).
+      const view = (state.extra && state.extra.view) || null;
+      if (view && typeof custRenderView === 'function') custRenderView(view);
+      else {
+        const rows = document.querySelectorAll('#custItemsList .cust-row');
+        state.cart.forEach((it, i) => {
+          if (!it || !Number(it.redeemPts) || !rows[i]) return;
+          rows[i].classList.add('cust-row-canje');
+          const sub = rows[i].querySelector('.cust-row-sub');
+          if (sub) sub.innerHTML = `🎁 CANJE · −${Number(it.redeemPts) * Number(it.qty || 1)} pts`;
+        });
+      }
+      // Total en pixel: el de la caja
+      const total = view ? Number(view.total || 0) : Number(document.getElementById('custTotalVal')?.dataset.v || 0);
       if (custTotalPlayer) custTotalPlayer.totalTxt = custMoney(total);
       // Socio: puntos, chances y lo que puede canjear
       const info = state.customerInfo;
@@ -171,10 +175,11 @@
       const badge = document.getElementById('custLoyaltyBadge');
       if (badge) badge.style.display = 'none';
       if (info && sb) {
-        const redeem = state.cart.reduce((a, it) => a + Number(it.redeemPts || 0) * Number(it.qty || 1), 0);
-        const ptsNow = Number(info.points || 0);
+        const redeem = view ? Number(view.redeemPts || 0) : 0;
+        const ptsNow = view && view.pointsNow != null ? Number(view.pointsNow) : Number(info.points || 0);
+        const ptsLeft = view && view.pointsLeft != null ? Number(view.pointsLeft) : ptsNow;
         document.getElementById('custSocioPts').innerHTML = `<b>${escapeHtml(custFirstName(info))}</b> · <b class="px-gold">${ptsNow.toLocaleString('es-AR')} pts</b>` +
-          (redeem ? ` · canje −${redeem} · te quedan <b class="px-gold">${Math.max(0, ptsNow - redeem).toLocaleString('es-AR')}</b>` : '') +
+          (redeem ? ` · canje −${redeem} · te quedan <b class="px-gold">${ptsLeft.toLocaleString('es-AR')}</b>` : '') +
           (info.earnedNow ? ` <span class="px-dim">(+${info.earnedNow} con esta compra)</span>` : '');
         const ch = Number(info.chances || 0);
         document.getElementById('custSocioChances').innerHTML = `<b class="px-gold">${ch} chance${ch === 1 ? '' : 's'}</b> en el sorteo del mes`;
@@ -184,7 +189,8 @@
         const can = Array.isArray(info.canjes) ? info.canjes : [];
         if (cb && !state.qrActive && !state.cardActive && (can.length || info.canjeNext)) {
           cb.innerHTML = can.length
-            ? `<div class="px-canje-t">🎁 PODÉS CANJEAR</div>` + can.slice(0, 5).map(r => `<div class="px-canje-r"><span>${escapeHtml(r.title)}</span><b>${Number(r.pts).toLocaleString('es-AR')}</b></div>`).join('')
+            ? `<div class="px-canje-t">🎁 PODÉS CANJEAR</div>` + can.slice(0, 3).map(r => `<div class="px-canje-r"><span>${escapeHtml(r.title)}</span><b>${Number(r.pts).toLocaleString('es-AR')}</b></div>`).join('') +
+              (Number(info.canjeMore || 0) > 0 ? `<div class="px-canje-more">y ${Number(info.canjeMore)} ${Number(info.canjeMore) === 1 ? 'opción' : 'opciones'} más · 👉 pedile la lista a la cajera</div>` : '')
             : `<div class="px-canje-t">🎁 PREMIOS</div><div class="px-canje-r"><span>Te faltan ${Number(info.canjeNext.missing).toLocaleString('es-AR')} pts para ${escapeHtml(info.canjeNext.title)}</span></div>`;
           cb.style.display = '';
         } else if (cb) cb.style.display = 'none';
@@ -193,6 +199,7 @@
         if (cb) cb.style.display = 'none';
       }
       const hintOld = document.getElementById('custChanceHint'); if (hintOld) hintOld.style.display = 'none';
+      if (typeof custRenderExtras === 'function') custRenderExtras(state, view);
       startCartPlayers();
     };
 
@@ -208,6 +215,7 @@
       stage.innerHTML = '<canvas id="pxThanksCanvas" width="160" height="90" aria-label="Gracias por tu compra"></canvas>';
       const ls = state.extra && state.extra.loyaltySummary;
       const canjes = (state.extra && Array.isArray(state.extra.canjes)) ? state.extra.canjes : [];
+      const cash = (state.extra && state.extra.cash) || null;
       const name = ls ? pxNormalize(String(ls.firstName || String(ls.name || '').trim().split(/\s+/)[0] || '')) : '';
       custThanksPlayer = new PixelPlayer(document.getElementById('pxThanksCanvas'));
       const coins = Array.from({ length: 16 }, () => ({ x: Math.random() * 154, y: -Math.random() * 90, v: 1 + Math.random() * 1.5, p: Math.floor(Math.random() * 4) }));
@@ -225,6 +233,7 @@
         pxText(g, 'POR TU COMPRA', 80, 32, '#ffffff', 1, true);
         let y = 48;
         if (canjes.length) { pxText(g, 'CANJEASTE: ' + canjes[0], 80, y, '#ff5d8f', 1, true); y += 10; }
+        if (cash && cash.change > 0) { pxText(g, 'TU VUELTO ' + custMoney(cash.change), 80, y, '#ffd23f', 1, true, '#7a2a00'); y += 10; }
         if (ls) {
           const up = Math.min(1, t / 1.2);
           pxText(g, '+' + ls.earnedPoints + ' PTS', 80, y + 14 - up * 10, '#4ee6c0', 1, true);

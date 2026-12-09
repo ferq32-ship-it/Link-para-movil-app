@@ -51,8 +51,14 @@
 
       const expiresAt = Date.now() + Math.round(hours * 3600000);
       const factor = 1 - (pct / 100);
+      let tdSkipped = 0;
       targetList.forEach(p => {
-        const promoPrice = roundPrice(Number(p.price) * factor, roundStep);
+        // v24: el redondeo nunca se come el descuento. Si al redondear para arriba queda igual
+        // al precio de siempre (pasa en productos muy baratos), va el precio exacto con el %.
+        const base = Number(p.price) || 0, raw = base * factor;
+        let promoPrice = roundPrice(raw, roundStep);
+        if (promoPrice <= 0 || promoPrice >= base) promoPrice = Math.round(raw);
+        if (!(promoPrice > 0 && promoPrice < base)) { tdSkipped++; return; }
         p.timedDiscount = {
           percent: pct,
           promoPrice,
@@ -65,7 +71,7 @@
       renderAdminProducts();
       renderQuickButtons();
       renderActiveTimedDiscountsList();
-      showToast(`✓ Descuento del ${pct}% activado por ${hours}h en ${targetList.length} producto(s)`);
+      showToast(`✓ Descuento del ${pct}% activado por ${hours}h en ${targetList.length - tdSkipped} producto(s)` + (tdSkipped ? ` · ${tdSkipped} no cambian (el precio es muy bajo para ese %)` : ''), tdSkipped > 0);
     }
 
     function removeTimedDiscount(code) {

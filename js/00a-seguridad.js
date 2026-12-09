@@ -392,7 +392,8 @@
         legacyEntryOff: Boolean(config.legacyEntryOff),
         rewardPct: config.rewardPct !== undefined ? Number(config.rewardPct) : 4,
         animOn: config.animOn !== false,
-        animShuffle: Boolean(config.animShuffle)
+        animShuffle: Boolean(config.animShuffle),
+        packHint: config.packHint !== false
       };
     }
 
@@ -520,7 +521,9 @@
     // ids = { url, apiKey, email, pass } con los ids de los inputs de cada pantalla
     async function connectFirebaseFromInputs(ids) {
       const val = id => String(document.getElementById(id)?.value || '');
-      config.firebaseUrl = val(ids.url).trim();
+      const newUrl = val(ids.url).trim();
+      if (newUrl && !pasoFbAllowed(newUrl)) { showToast('🔒 Esta caja solo se conecta a la nube de Paso.', true); return false; }
+      config.firebaseUrl = newUrl;
       const apiKey = val(ids.apiKey).trim();
       const email = val(ids.email).trim();
       const pass = val(ids.pass);

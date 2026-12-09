@@ -198,7 +198,7 @@
 
     function fbRawUrl(path, extraQuery) {
       const base = (config.firebaseUrl || '').trim().replace(/\/+$/, '');
-      if (!base) return null;
+      if (!base || !pasoFbAllowed(base)) return null;
       const q = [];
       if (fbAuthConfigured()) { if (FB_AUTH.idToken) q.push('auth=' + encodeURIComponent(FB_AUTH.idToken)); }
       else {

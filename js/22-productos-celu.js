@@ -335,7 +335,7 @@
         <div class="pm-sub" style="margin:10px 0 4px;">Qué cambiar</div>
         <div class="pm-chips">${seg('venta', 'Precio de venta')}${seg('costo', 'Costo de compra')}${seg('los2', 'Los dos')}</div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px;">
-          <label style="font-size:0.9rem;">Cambio <input class="input-ctrl" id="pmPricePct" type="number" inputmode="decimal" value="${escapeHtml(String(pmPrice.pct))}" placeholder="8" style="width:80px; text-align:center; font-weight:700;" oninput="pmPrice.pct=this.value; pmRenderPricesKeepFocus()"/> %</label>
+          <label style="font-size:0.9rem;">Cambio <input class="input-ctrl" id="pmPricePct" type="text" inputmode="decimal" autocomplete="off" value="${escapeHtml(String(pmPrice.pct))}" placeholder="8" style="width:80px; text-align:center; font-weight:700;" oninput="this.value=this.value.replace(/[^0-9.,-]/g,''); pmPrice.pct=this.value.replace(',','.'); pmRenderPricesKeepFocus()"/> %</label>
           ${pmPrice.what !== 'costo' ? `<span class="pm-sub">Redondeo</span>${rnd(10, '$10')}${rnd(50, '$50')}${rnd(100, '$100')}${rnd(0, 'Exacto')}` : ''}
         </div>
         <div class="pm-sub" style="margin:10px 0 4px;">${scope} · revisá y sacale el tilde a los que no cambian</div>
@@ -343,10 +343,12 @@
         <button class="btn btn-amber" type="button" style="width:100%; margin-top:10px; font-size:1rem;" ${on.length && Number(pmPrice.pct) ? '' : 'disabled'} onclick="pmApplyPrices()">Aplicar a ${on.length} ${on.length === 1 ? 'producto' : 'productos'}</button>`;
     }
     function pmRenderPricesKeepFocus() {
-      const pos = document.getElementById('pmPricePct')?.selectionStart;
+      // v24: la casilla es de texto (las de número no dicen dónde está el cursor y lo mandaban al principio).
+      const prev = document.getElementById('pmPricePct');
+      const pos = prev ? (prev.selectionStart != null ? prev.selectionStart : String(prev.value).length) : null;
       pmRenderPrices();
       const el = document.getElementById('pmPricePct');
-      if (el) { el.focus(); try { if (pos != null) el.setSelectionRange(pos, pos); } catch (e) {} }
+      if (el) { el.focus(); const p2 = pos == null ? el.value.length : Math.min(pos, el.value.length); try { el.setSelectionRange(p2, p2); } catch (e) {} }
     }
     function pmTogglePrice(code, checked) { if (checked) pmPrice.off.delete(code); else pmPrice.off.add(code); pmRenderPrices(); }
     function pmPriceSearch() {

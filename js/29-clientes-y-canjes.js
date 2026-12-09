@@ -93,13 +93,14 @@
     function canjesForScreen(cust) {
       const avail = canjeAvail(cust);
       const list = (rewards || []).filter(r => r && Number(r.pointsCost) > 0).sort((a, b) => Number(b.pointsCost) - Number(a.pointsCost));
-      const can = list.filter(r => Number(r.pointsCost) <= avail).slice(0, 5).map(r => ({ title: r.title, pts: Number(r.pointsCost) }));
+      const all = list.filter(r => Number(r.pointsCost) <= avail).map(r => ({ title: r.title, pts: Number(r.pointsCost) }));
+      const can = all.slice(0, 3);
       let next = null;
       if (!can.length) {
         const cheap = list.slice().sort((a, b) => Number(a.pointsCost) - Number(b.pointsCost))[0];
         if (cheap) next = { title: cheap.title, missing: Number(cheap.pointsCost) - avail };
       }
-      return { canjes: can, canjeNext: next };
+      return { canjes: can, canjeMore: Math.max(0, all.length - can.length), canjeAll: all.slice(0, 30), canjeAvail: avail, canjeNext: next };
     }
     function addCanjeToCart(rewardId, fromCode) {
       const cust = getSelectedCustomer();

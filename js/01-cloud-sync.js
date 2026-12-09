@@ -7,7 +7,7 @@
     // Arma la URL de Firebase. Con cuenta segura usa el token de sesión; si no, la clave antigua (si existe).
     function fbUrl(sub = '') {
       const base = (config.firebaseUrl || '').trim().replace(/\/+$/, '');
-      if (!base) return null;
+      if (!base || !pasoFbAllowed(base)) return null;
       let query = '';
       if (fbAuthConfigured()) {
         if (FB_AUTH.idToken) query = '?auth=' + encodeURIComponent(FB_AUTH.idToken);
@@ -529,6 +529,7 @@
       if (s.rewardPct !== undefined) config.rewardPct = Number(s.rewardPct) || 4;
       if (s.animOn !== undefined) config.animOn = s.animOn !== false;
       if (s.animShuffle !== undefined) config.animShuffle = Boolean(s.animShuffle);
+      if (s.packHint !== undefined) config.packHint = Boolean(s.packHint);
       saveData(KEYS.CONFIG, config);
       snapOf('shared').cfg = legacyWinners ? 'repush' : hashStr(stableStr(cloudClone(buildSharedConfig())));
       if (legacyWinners) setTimeout(() => { try { pushToCloud(); } catch (e) {} }, 0);

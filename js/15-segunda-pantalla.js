@@ -215,6 +215,8 @@
         listEl.appendChild(row);
       });
 
+      // v24: el total es el que calculó la caja (packs incluidos). La pantalla no hace cuentas propias.
+      if (state.extra && state.extra.view && Number.isFinite(Number(state.extra.view.total))) total = Number(state.extra.view.total);
       document.getElementById('custTotalVal').textContent = formatMoney(total);
 
       const loyBadge = document.getElementById('custLoyaltyBadge');

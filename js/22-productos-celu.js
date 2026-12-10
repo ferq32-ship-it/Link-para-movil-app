@@ -315,7 +315,7 @@
       const on = list.filter(p => !pmPrice.off.has(p.code));
       const seg = (val, label) => `<button type="button" class="pm-chip${pmPrice.what === val ? ' on' : ''}" onclick="pmPrice.what='${val}'; pmRenderPrices()">${label}</button>`;
       const rnd = (val, label) => `<button type="button" class="pm-chip${pmPrice.round === val ? ' on' : ''}" onclick="pmPrice.round=${val}; pmRenderPrices()">${label}</button>`;
-      const scope = pmPrice.sup ? escapeHtml(pmPrice.sup) + (pmPrice.cat ? ' › ' + escapeHtml(pmPrice.cat) : ' (todas las carpetas)') : (pmPrice.extra.size ? 'Productos sueltos' : 'TODOS los productos');
+      const scope = pmPrice.sup ? escapeHtml(pmPrice.sup) + (pmPrice.cat ? ' › ' + escapeHtml(pmPrice.cat) : ' (todas las carpetas)') : (pmPrice.extra.size ? (pmPrice.marked ? 'Productos marcados' : 'Productos sueltos') : 'TODOS los productos');
       const rows = list.map(p => {
         const v = pmNewValues(p); const off = pmPrice.off.has(p.code);
         let detail = '';

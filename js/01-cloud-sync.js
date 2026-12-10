@@ -59,6 +59,8 @@
         cutoffSeen: Number(s.cutoffSeen || 0),
         stockFullAt: Number(s.stockFullAt || 0),
         appliedFloor: Number(s.appliedFloor || 0),
+        animsSeen: Number(s.animsSeen || 0),
+        animsFetchAt: Number(s.animsFetchAt || 0),
         sent: Object.fromEntries(SYNC_LISTS.map(k => [k, Array.isArray(sent[k]) ? sent[k] : []]))
       };
     })();
@@ -115,6 +117,13 @@
       await Promise.all(workers);
     }
 
+    // v25: ¿hay que bajar las animaciones? Solo si cambió su marca. Si la nube todavía no tiene
+    // marca (equipos viejos), como mucho una vez cada 30 minutos.
+    function animsNeedFetch(meta) {
+      const at = Number((meta && meta.animsAt) || 0);
+      if (at) return at > Number(syncState.animsSeen || 0);
+      return Date.now() - Number(syncState.animsFetchAt || 0) > 30 * 60000;
+    }
     async function fbJson(method, path, body, opts = {}) {
       const url = fbRawUrl(SYNC_ROOT + path, opts.query);
       const headers = {};
@@ -418,6 +427,8 @@
           const CHUNK = 120;
           for (let i = 0; i < all.length; i += CHUNK) await sendBatch(all.slice(i, i + CHUNK), batch);
           const last = { 'meta/updatedAt': TS };
+          // v25: las animaciones tienen su propia marca: los equipos las bajan solo cuando cambiaron.
+          if (all.some(k => k.startsWith('anims/'))) last['meta/animsAt'] = TS;
           if (cloudEmpty) last['meta/schema'] = 5;
           const r = await fbJson('PATCH', '', last);
           if (!r.ok) throw httpError(r);
@@ -530,6 +541,7 @@
       if (s.animOn !== undefined) config.animOn = s.animOn !== false;
       if (s.animShuffle !== undefined) config.animShuffle = Boolean(s.animShuffle);
       if (s.packHint !== undefined) config.packHint = Boolean(s.packHint);
+      if (s.clubUrl !== undefined && /^https:\/\//.test(String(s.clubUrl) || 'https://')) config.clubUrl = String(s.clubUrl || '');
       saveData(KEYS.CONFIG, config);
       snapOf('shared').cfg = legacyWinners ? 'repush' : hashStr(stableStr(cloudClone(buildSharedConfig())));
       if (legacyWinners) setTimeout(() => { try { pushToCloud(); } catch (e) {} }, 0);
@@ -685,6 +697,7 @@
         const results = await Promise.all(names.map(async name => {
           const cur = syncState.cursors[name] || 0;
           let query;
+          if (name === 'anims' && !firstLoad && !forceShowToast && !animsNeedFetch(meta)) return [name, null];
           if (FULL_FETCH.has(name)) query = undefined;
           else if (cur > 0) query = 'orderBy=' + encodeURIComponent('"_u"') + '&startAt=' + cur;
           else if (FIRST_LOAD_LIMIT[name]) query = 'orderBy=' + encodeURIComponent('"_u"') + '&limitToLast=' + FIRST_LOAD_LIMIT[name];
@@ -699,8 +712,10 @@
         }
         const ctx = { changed: {}, maxU: {}, touched: new Set(), cloudWins };
         results.forEach(([name, data]) => {
+          if (data === null && name === 'anims') return;   // v25: sin cambios en las animaciones, no se bajaron
           if (MUTABLE_NAMES.includes(name)) applyMutable(name, data, ctx); else applyAppend(name, data, ctx);
         });
+        if (results.some(([n, d]) => n === 'anims' && d !== null)) { syncState.animsSeen = Number(meta.animsAt || 0); syncState.animsFetchAt = Date.now(); }
         if (cloudWins) pruneUnchangedDefaults(Object.fromEntries(results), ctx);
         if (ctx.changed.redemptions) redemptions = redemptions.sort((a, b) => Number(b.id || 0) - Number(a.id || 0)).slice(0, 500);
         const needFullStock = !syncState.stockFullAt || Date.now() - syncState.stockFullAt > 30 * 60000 || ctx.touched.size > 40 || firstLoad;

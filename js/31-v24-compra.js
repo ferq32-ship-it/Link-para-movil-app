@@ -169,7 +169,7 @@
     };
 
     /* ---------- Lo que viaja a la pantalla del cliente ---------- */
-    let v24LastCash = null;
+    let v24LastCash = null, v24LastRedeem = 0;
     function v24CashNow() {
       const modal = document.getElementById('cashModal');
       if (!modal || !modal.classList.contains('open')) return null;
@@ -188,6 +188,7 @@
     const _baseFinalize24 = finalizeSale;
     finalizeSale = function (method) {
       try { v24LastCash = method === 'Efectivo' ? v24CashNow() : null; } catch (e) { v24LastCash = null; }
+      try { v24LastRedeem = cart.reduce((a, it) => a + Number(it.redeemPts || 0) * Number(it.qty || 1), 0); } catch (e) { v24LastRedeem = 0; }
       return _baseFinalize24.apply(this, arguments);
     };
     const _baseBroadcast24 = broadcastState;
@@ -196,7 +197,8 @@
       try {
         if (eventType === 'SALE_COMPLETED') {
           if (v24LastCash) x.cash = v24LastCash;
-          v24LastCash = null;
+          if (v24LastRedeem > 0) x.canjePts = v24LastRedeem;
+          v24LastCash = null; v24LastRedeem = 0;
         } else {
           const v = cartView();
           const cust = getSelectedCustomer();
@@ -280,24 +282,49 @@
       }).join('');
       const tv = document.getElementById('custTotalVal');
       if (tv) { tv.textContent = formatMoney(view.total); tv.dataset.v = String(view.total); }
+      // v25: total grande en letra clara (para que se lea bien de lejos y sin confundir números).
+      custEnsureExtras();
+      const big = document.getElementById('custTotalBigVal');
+      if (big) { big.textContent = custMoney24(view.total); custFitTotal(); }
     }
 
     function custEnsureExtras() {
       const sum = document.querySelector('#custCartStage .cust-summary-box');
       if (!sum || document.getElementById('custClubBox')) return;
       const html = `
-        <div id="custClubBox" class="px-club" style="display:none;"><img src="img/club-qr.png" alt="QR del Club Paso"/>
+        <div id="custClubBox" class="px-club" style="display:none;"><div id="custClubQr" class="px-club-qr" aria-label="QR del Club Paso"></div>
           <div><div class="px-club-t">¿Todavía no sos del Club Paso?</div><div>Escaneá y sumá puntos desde hoy</div></div></div>
         <div id="pxMiniWrap" class="px-mini" style="display:none;"><canvas id="pxMiniCanvas" width="160" height="90" aria-label="Promociones"></canvas></div>
         <div id="custPackHint" class="px-packhint" style="display:none;"></div>
         <div id="custSaveBox" class="px-save" style="display:none;"></div>
-        <div id="custCashBox" class="px-cash" style="display:none;"></div>`;
+        <div id="custCashBox" class="px-cash" style="display:none;"></div>
+        <div id="custTotalBig" class="px-total2"><canvas id="pxTotalLbl" width="29" height="7"></canvas><span id="custTotalBigVal"></span></div>`;
       const tot = document.getElementById('pxTotalCanvas');
       if (tot) tot.insertAdjacentHTML('beforebegin', html); else sum.insertAdjacentHTML('beforeend', html);
+      try { pxText(document.getElementById('pxTotalLbl').getContext('2d'), 'TOTAL', 0, 0, '#bfe9ff', 1, false); } catch (e) {}
+      custDrawClubQr();
       const items = document.querySelector('#custCartStage .cust-items-box');
       if (items && !document.getElementById('custCanjeFull')) items.insertAdjacentHTML('beforeend', '<div id="custCanjeFull" class="px-canje-full" style="display:none;"></div>');
     }
 
+    const CLUB_URL_DEFAULT = 'https://ferq32-ship-it.github.io/Club-Paso/';
+    function clubUrl() { return String(config.clubUrl || CLUB_URL_DEFAULT).trim() || CLUB_URL_DEFAULT; }
+    let custClubQrFor = '';
+    function custDrawClubQr() {
+      const box = document.getElementById('custClubQr'); if (!box) return;
+      const url = clubUrl(); if (custClubQrFor === url && box.firstChild) return;
+      box.innerHTML = '';
+      try { const c = PasoQR.toCanvas(url, 260); c.style.width = '100%'; c.style.height = '100%'; box.appendChild(c); custClubQrFor = url; } catch (e) { console.error('QR club', e); }
+    }
+    function custFitTotal() {
+      const wrap = document.getElementById('custTotalBig'), el = document.getElementById('custTotalBigVal');
+      if (!wrap || !el) return;
+      el.style.fontSize = '';
+      const max = wrap.clientWidth - 110;
+      let fs = parseFloat(getComputedStyle(el).fontSize) || 80, guard = 0;
+      while (el.scrollWidth > max && fs > 24 && guard++ < 40) { fs -= 4; el.style.fontSize = fs + 'px'; }
+    }
+    window.addEventListener('resize', () => { try { custFitTotal(); } catch (e) {} });
     function custRenderExtras(state, view) {
       custEnsureExtras();
       const info = state.customerInfo;
@@ -312,9 +339,10 @@
       // Vuelto en grande
       const cashOn = !!(view && view.cash && view.cash.change > 0);
       const cb = show('custCashBox', cashOn);
-      if (cb && cashOn) cb.innerHTML = `<div>Pagás con <b>${custMoney24(view.cash.paid)}</b></div><div class="px-cash-big">TU VUELTO ${custMoney24(view.cash.change)}</div>`;
+      if (cb && cashOn) cb.innerHTML = `<div>Pagás con ${custMoney24(view.cash.paid)}</div><div class="px-cash-big">TU VUELTO ${custMoney24(view.cash.change)}</div>`;
       // QR del Club para quien no es socio (nunca junto al QR de pago)
       show('custClubBox', !info && !paying && !cashOn);
+      if (!info) custDrawClubQr();
       // Lista completa de canjes mientras la cajera tiene abierta la ventana
       const full = document.getElementById('custCanjeFull');
       const listEl = document.getElementById('custItemsList');

@@ -1683,5 +1683,32 @@ body.pxv23 .px-packhint { border: 2px dashed #ffd23f; border-radius: 10px; paddi
 body.pxv23 .px-cash { background: #ffd23f; color: #141414; border-radius: 12px; padding: 10px 14px; font-size: 1.3rem; text-align: center; }
 body.pxv23 .px-cash-big { font-size: 2.2rem; font-weight: 900; letter-spacing: 0.02em; }
 body.pxv23 .px-club { display: flex; align-items: center; gap: 14px; border: 2px solid #4ee6c0; border-radius: 12px; padding: 10px 12px; font-size: 1.15rem; color: #eeeef5; background: #0f0f33; }
-body.pxv23 .px-club img { width: 110px; height: 110px; background: #fff; border-radius: 8px; padding: 4px; flex: none; }
+body.pxv23 .px-club-qr { width: 132px; height: 132px; background: #fff; border-radius: 8px; padding: 6px; flex: none; box-sizing: border-box; }
+body.pxv23 .px-club-qr canvas { display: block; image-rendering: pixelated; }
 body.pxv23 .px-club-t { color: #4ee6c0; font-weight: 900; margin-bottom: 4px; }
+
+/* ===== v25: total y vuelto en letra clara ===== */
+body.pxv23 #pxTotalCanvas { display: none !important; }
+body.pxv23 .px-total2 { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: auto; flex: none; width: 100%; }
+body.pxv23 .px-total2 canvas { width: 96px; height: auto; aspect-ratio: 29 / 7; image-rendering: pixelated; flex: none; }
+body.pxv23 #custTotalBigVal, body.pxv23 .px-cash-big, body.pxv23 .px-thanks-cash {
+  font-family: 'Arial Black', 'Segoe UI Black', 'Montserrat', 'Segoe UI', Roboto, system-ui, sans-serif; font-weight: 900; font-variant-numeric: tabular-nums; }
+body.pxv23 #custTotalBigVal { font-size: clamp(44px, 9vh, 104px); line-height: 1; color: #ffd23f; -webkit-text-stroke: 4px #3b1d00; paint-order: stroke fill; text-shadow: 5px 5px 0 #c2410c; white-space: nowrap; letter-spacing: 0.01em; }
+body.pxv23 .px-cash { background: #ffd23f; color: #141414; border-radius: 14px; padding: 10px 16px; text-align: center; font-family: 'Segoe UI', Roboto, system-ui, sans-serif; font-weight: 600; font-size: 1.35rem; }
+body.pxv23 .px-cash-big { font-size: clamp(30px, 5.4vh, 58px); line-height: 1.05; color: #141414; }
+body.pxv23 #custThanksStage { position: relative; }
+body.pxv23 .px-thanks-cash { position: absolute; left: 50%; bottom: 5%; transform: translateX(-50%); background: #ffd23f; color: #141414; border-radius: 18px; padding: 14px 34px; text-align: center; box-shadow: 0 6px 0 #c2410c; font-size: clamp(20px, 3.2vh, 34px); white-space: nowrap; }
+body.pxv23 .px-thanks-cash div:first-child { font-family: 'Segoe UI', Roboto, system-ui, sans-serif; font-weight: 700; }
+body.pxv23 .px-thanks-cash .px-cash-big { font-size: clamp(40px, 8vh, 90px); }
+
+/* ===== v25: tildes en Productos y medidores ===== */
+.pm-card { position: relative; }
+.pm-sel { display: flex; align-items: center; padding: 0 6px 0 2px; cursor: pointer; }
+.pm-sel input, .pm-sel-all input { width: 20px; height: 20px; accent-color: #f59e0b; }
+.pm-sel-all { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; font-weight: 700; color: #e4e4e7; cursor: pointer; }
+.pm-sel-bar { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: #18181b; border: 1px solid #f59e0b; border-radius: 12px; padding: 10px 12px; margin-top: 8px; box-shadow: 0 -6px 18px rgba(0,0,0,.45); }
+.pm-sel-bar span { margin-right: auto; color: #fde68a; }
+.v25-meter { border: 1px solid #27272a; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.v25-meter-t { font-weight: 800; margin-bottom: 6px; }
+.v25-bar { height: 12px; background: #27272a; border-radius: 6px; overflow: hidden; margin: 6px 0; }
+.v25-bar span { display: block; height: 100%; border-radius: 6px; }

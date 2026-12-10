@@ -23,10 +23,22 @@
 
     /* ---------- Lista de reproducción ---------- */
     const DAY_KEYS = ['dom', 'lun', 'mar', 'mie', 'jue', 'vie', 'sab'];
+    const ANIM_SPEC_CACHE = new Map();
     function animSpecOf(rec) {
-      if (rec && rec.builtin) return PASO_INCLUDED_ANIMS.find(a => a.id === rec.builtin) || null;
-      try { return JSON.parse(rec.data || 'null'); } catch (e) { return null; }
+      if (!rec) return null;
+      let spec = null;
+      if (rec.builtin) spec = PASO_INCLUDED_ANIMS.find(a => a.id === rec.builtin) || null;
+      else {
+        const key = rec.id + '|' + String(rec.data || '').length;
+        if (ANIM_SPEC_CACHE.has(key)) spec = ANIM_SPEC_CACHE.get(key);
+        else { try { spec = pxUnpackSpec(JSON.parse(rec.data || 'null')); } catch (e) { spec = null; } ANIM_SPEC_CACHE.set(key, spec); }
+      }
+      // v25: luces en todas, salvo que la animación diga "luces": false o se apaguen en su tarjeta.
+      if (spec && rec.luces === false && spec.luces !== false) spec = Object.assign({}, spec, { luces: false });
+      return spec;
     }
+    const _basePxTextNum = pxTextNum;
+    pxTextNum = function (ctx, str, x, y, color, k, center, shadow) { return _basePxTextNum(ctx, pxTokens(str), x, y, color, k, center, shadow); };
     function animAllowedNow(rec, now) {
       if (!rec || rec.on === false) return false;
       const d = now || new Date();
@@ -149,8 +161,14 @@
         showThanksPixel(state);
         return;
       }
-      _baseApplyCustomerState(state);
       const inCart = !!(state.cart && state.cart.length);
+      // v25: mientras está el "gracias", la caja vacía no lo corta; el primer producto del cliente siguiente, sí.
+      if (custThanksPlayer) {
+        if (!inCart) return;
+        clearTimeout(thanksTimeout); custThanksPlayer.stop(); custThanksPlayer = null;
+        document.getElementById('custThanksStage')?.classList.remove('active');
+      }
+      _baseApplyCustomerState(state);
       document.body.classList.toggle('px-cart-open', inCart);
       if (!inCart) { stopCartPlayers(); if (custPlayer) custPlayer.start(); return; }
       if (custPlayer) custPlayer.stop();
@@ -216,6 +234,9 @@
       const ls = state.extra && state.extra.loyaltySummary;
       const canjes = (state.extra && Array.isArray(state.extra.canjes)) ? state.extra.canjes : [];
       const cash = (state.extra && state.extra.cash) || null;
+      const hasCash = !!(cash && cash.change > 0);
+      const canjePts = Number((state.extra && state.extra.canjePts) || 0);
+      if (hasCash) stage.insertAdjacentHTML('beforeend', `<div class="px-thanks-cash"><div>Pagaste con ${escapeHtml(custMoney(cash.paid))}</div><div class="px-cash-big">TU VUELTO ${escapeHtml(custMoney(cash.change))}</div></div>`);
       const name = ls ? pxNormalize(String(ls.firstName || String(ls.name || '').trim().split(/\s+/)[0] || '')) : '';
       custThanksPlayer = new PixelPlayer(document.getElementById('pxThanksCanvas'));
       const coins = Array.from({ length: 16 }, () => ({ x: Math.random() * 154, y: -Math.random() * 90, v: 1 + Math.random() * 1.5, p: Math.floor(Math.random() * 4) }));
@@ -224,21 +245,23 @@
         const t = (performance.now() - t0) / 1000;
         const g = this.ctx, P = pxDraw(g);
         P(0, 0, 160, 90, '#0b0b24');
-        coins.forEach(c => { c.y += c.v; if (c.y > 92) { c.y = -8; c.x = Math.random() * 154; } pxCoin(P, c.x, c.y, Math.floor(t * 8) + c.p); });
+        const dtc = Math.max(0, Math.min(0.5, t - (this.__lt || 0))) * 12; this.__lt = t;
+        coins.forEach(c => { c.y += c.v * dtc; if (c.y > 92) { c.y = -8; c.x = Math.random() * 154; } pxCoin(P, c.x, c.y, Math.floor(t * 8) + c.p); });
         const col = Math.floor(t * 4) % 2 ? '#ffd23f' : '#ffffff';
         const line1 = name ? '¡GRACIAS ' + name + '!' : '¡GRACIAS!';
         let k = 2; if (pxTextWidth(line1, 2) > 154) k = 1;
         if (k === 1 && pxTextWidth(line1, 1) > 156) pxText(g, '¡GRACIAS!', 80, 12, col, 2, true, '#7a2a00');
         else pxText(g, line1, 80, k === 2 ? 12 : 16, col, k, true, '#7a2a00');
         pxText(g, 'POR TU COMPRA', 80, 32, '#ffffff', 1, true);
-        let y = 48;
-        if (canjes.length) { pxText(g, 'CANJEASTE: ' + canjes[0], 80, y, '#ff5d8f', 1, true); y += 10; }
-        if (cash && cash.change > 0) { pxText(g, 'TU VUELTO ' + custMoney(cash.change), 80, y, '#ffd23f', 1, true, '#7a2a00'); y += 10; }
+        // v25: el vuelto va aparte, grande y en letra clara (cuadro amarillo); acá solo puntos y canje, en líneas cortas.
+        let y = hasCash ? 38 : 48;
+        const fit = (txt, yy, color, sh) => { let kk = 1; if (pxTextWidth(txt, 1) > 156) txt = txt.slice(0, 25); pxText(g, txt, 80, yy, color, kk, true, sh); };
         if (ls) {
           const up = Math.min(1, t / 1.2);
-          pxText(g, '+' + ls.earnedPoints + ' PTS', 80, y + 14 - up * 10, '#4ee6c0', 1, true);
-          if (t > 1.2) pxText(g, 'TOTAL ' + Number(ls.newBalance || 0).toLocaleString('es-AR') + ' PTS', 80, y + 16, '#ffffff', 1, true);
-        }
+          if (Number(ls.earnedPoints || 0) > 0) { fit('+' + ls.earnedPoints + ' PTS', y + 10 - up * 10, '#4ee6c0'); y += 10; }
+          if (canjePts > 0) { fit('CANJE -' + canjePts.toLocaleString('es-AR') + ' PTS', y, '#ff5d8f'); y += 10; }
+          if (t > 1.2) fit('TOTAL ' + Number(ls.newBalance || 0).toLocaleString('es-AR') + ' PTS', y, '#ffffff');
+        } else if (canjePts > 0) fit('CANJE -' + canjePts.toLocaleString('es-AR') + ' PTS', y, '#ff5d8f');
       };
       custThanksPlayer.spec = { fps: 12 };
       custThanksPlayer.still = config.animOn === false;
@@ -249,7 +272,7 @@
         if (custThanksPlayer) { custThanksPlayer.stop(); custThanksPlayer = null; }
         const promo = document.getElementById('custPromoStage'); if (promo) promo.style.display = 'flex';
         if (custPlayer) custPlayer.start();
-      }, 3200);
+      }, hasCash ? 6000 : 5000);
     }
 
     /* ---------- Pantalla completa: si se sale, aviso grande para volver ---------- */
@@ -311,7 +334,9 @@
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin:12px 0;">
             <button class="btn btn-green" type="button" onclick="document.getElementById('animFileInput').click()">⬆️ Subir animación o paquete</button>
             <input type="file" id="animFileInput" accept=".json,application/json,text/plain" style="display:none;" onchange="animFileChosen(this)"/>
+            ${list.length ? `<button class="btn" type="button" onclick="animDownloadAll()">⬇ Descargar todas</button>` : ''}
           </div>
+          <div class="pm-sub" id="animSpace" style="margin:-4px 0 12px;">💾 Animaciones: ${animKb(animsBytes())} de ${animKb(ANIM_MAX_TOTAL)}</div>
           ${list.length ? list.map(r => `
             <div class="anim-card" data-anim="${escAttr(r.id)}">
               <div style="display:flex; gap:10px; align-items:center;">
@@ -339,6 +364,11 @@
                 <button class="btn" type="button" onclick="animMove('${escAttr(r.id)}',-1)" aria-label="Subir">▲</button>
                 <button class="btn" type="button" onclick="animMove('${escAttr(r.id)}',1)" aria-label="Bajar">▼</button>
                 <button class="btn btn-red" type="button" style="margin-left:auto;" onclick="animDelete('${escAttr(r.id)}')">Borrar</button>
+              </div>
+              <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; align-items:center;">
+                <label class="anim-switch" style="margin:0;"><input type="checkbox" ${r.luces !== false ? 'checked' : ''} onchange="animSet('${escAttr(r.id)}','luces',this.checked ? true : false)"/> 💡 Luces</label>
+                <button class="btn" type="button" style="margin-left:auto;" onclick="animDownload('${escAttr(r.id)}')">⬇ Descargar</button>
+                <button class="btn" type="button" onclick="animVideo('${escAttr(r.id)}')">📱 Video para celu</button>
               </div>
             </div>`).join('') : '<div class="pm-sub">No hay animaciones cargadas: la pantalla muestra las 3 incluidas.</div>'}
         </div>`;
@@ -370,7 +400,7 @@
       r[key] = val; r.upd = Date.now();
       saveData(ANIMS_KEY, pasoAnims);
       try { pushToCloud(); } catch (e) {}
-      if (key === 'on') renderAnimsAdmin();
+      if (key === 'on' || key === 'luces') renderAnimsAdmin();
     }
     function animDaysChange(id) {
       const box = document.querySelector(`.anim-days[data-days="${CSS.escape(id)}"]`);
@@ -416,18 +446,21 @@
 
     /* ---------- Subir un archivo (animación sola o paquete) ---------- */
     // Se aceptan SOLO datos: se revisa todo y se descarta lo que no está en el formato.
-    const ANIM_LAYER_TYPES = new Set(['rect', 'lineas', 'estrellas', 'confeti', 'monedas', 'burbujas', 'texto', 'dibujo', 'ticket', 'barra']);
+    const ANIM_LAYER_TYPES = new Set(['rect', 'lineas', 'estrellas', 'confeti', 'monedas', 'burbujas', 'texto', 'dibujo', 'ticket', 'barra', 'brillo']);
+    const ANIM_MAX_FRAMES = 120, ANIM_MAX_TOTAL = 1024 * 1024;
+    let animCleanWarn = [];
     function cleanColor(c) { return typeof c === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(c.trim()) ? c.trim() : null; }
     function cleanAnimSpec(a) {
       if (!a || typeof a !== 'object' || !Array.isArray(a.capas)) return null;
       const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+      if (a.capas.length > 40) animCleanWarn.push(`tiene ${a.capas.length} capas (se usan 40)`);
       const capas = a.capas.slice(0, 40).map(L => {
         if (!L || !ANIM_LAYER_TYPES.has(L.tipo)) return null;
         const out = { tipo: L.tipo };
-        ['x', 'y', 'w', 'h', 'escala', 'cantidad', 'velocidad', 'cada', 'alternarCada', 'letras', 'ciclo', 'desde', 'hasta', 'cadaCuadro', 'alto', 'ancho', 'giro', 'segmentos'].forEach(k => { if (L[k] !== undefined) out[k] = num(L[k], -500, 500, 0); });
+        ['x', 'y', 'w', 'h', 'escala', 'cantidad', 'velocidad', 'cada', 'alternarCada', 'letras', 'ciclo', 'desde', 'hasta', 'cadaCuadro', 'alto', 'ancho', 'giro', 'segmentos', 'fase', 'tam', 'dura'].forEach(k => { if (L[k] !== undefined) out[k] = num(L[k], -500, 500, 0); });
         ['texto', 'dorso'].forEach(k => { if (L[k] !== undefined) out[k] = String(L[k]).slice(0, 40); });
-        ['color', 'sombra', 'fondo', 'borde', 'corte', 'agujero'].forEach(k => { const c = cleanColor(L[k]); if (c) out[k] = c; });
-        ['centrado', 'escribir'].forEach(k => { if (L[k] !== undefined) out[k] = !!L[k]; });
+        ['color', 'color2', 'sombra', 'fondo', 'borde', 'corte', 'agujero'].forEach(k => { const c = cleanColor(L[k]); if (c) out[k] = c; });
+        ['centrado', 'escribir', 'nitido'].forEach(k => { if (L[k] !== undefined) out[k] = !!L[k]; });
         if (Array.isArray(L.colores)) out.colores = L.colores.map(cleanColor).filter(Boolean).slice(0, 8);
         if (Array.isArray(L.parpadeo)) out.parpadeo = L.parpadeo.map(cleanColor).filter(Boolean).slice(0, 6);
         if (Array.isArray(L.visible)) out.visible = L.visible.slice(0, 2).map(v => num(v, 0, 600, 0));
@@ -438,24 +471,34 @@
         if (L.subir && typeof L.subir === 'object') out.subir = { px: num(L.subir.px, 0, 90, 12), segundos: num(L.subir.segundos, 0.1, 30, 1) };
         const rowsOk = (rows) => Array.isArray(rows) ? rows.slice(0, 90).map(r => String(r).slice(0, 160)) : null;
         if (L.filas) out.filas = rowsOk(L.filas);
-        if (Array.isArray(L.cuadros)) out.cuadros = L.cuadros.slice(0, 12).map(rowsOk).filter(Boolean);
+        if (Array.isArray(L.cuadros)) {
+          if (L.cuadros.length > ANIM_MAX_FRAMES) animCleanWarn.push(`un dibujo tiene ${L.cuadros.length} cuadros (se usan ${ANIM_MAX_FRAMES})`);
+          out.cuadros = L.cuadros.slice(0, ANIM_MAX_FRAMES).map(rowsOk).filter(Boolean);
+        }
         if (L.paleta && typeof L.paleta === 'object') { out.paleta = {}; Object.keys(L.paleta).slice(0, 30).forEach(k => { const c = cleanColor(L.paleta[k]); if (k.length === 1 && c) out.paleta[k] = c; }); }
         return out;
       }).filter(Boolean);
       if (!capas.length) return null;
-      return { nombre: String(a.nombre || 'Animación').slice(0, 50), segundos: num(a.segundos, 3, 60, 8), fps: num(a.fps, 4, 15, 12), fondo: cleanColor(a.fondo) || '#0b0b24', capas };
+      const spec = { nombre: String(a.nombre || 'Animación').slice(0, 50), segundos: num(a.segundos, 3, 60, 8), fps: num(a.fps, 4, 15, 12), fondo: cleanColor(a.fondo) || '#0b0b24', capas };
+      if (a.luces === false) spec.luces = false;
+      if (Array.isArray(a.lucesColores)) { const lc = a.lucesColores.map(cleanColor).filter(Boolean).slice(0, 6); if (lc.length) spec.lucesColores = lc; }
+      return spec;
     }
+    function animsBytes() { return (pasoAnims || []).reduce((a, r) => a + String(r.data || '').length, 0); }
+    function animKb(n) { return n >= 1024 * 1024 ? (n / 1048576).toFixed(2).replace('.', ',') + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
     function animFileChosen(input) {
       const f = input.files && input.files[0];
       input.value = '';
       if (!f) return;
-      if (f.size > 400000) { showToast('El archivo es muy grande para una animación (máx. 400 KB).', true); return; }
+      if (f.size > 1500000) { showToast('El archivo es muy grande para animaciones (máx. 1,5 MB).', true); return; }
       const rd = new FileReader();
       rd.onload = () => {
         let data = null;
         try { data = JSON.parse(String(rd.result || '')); } catch (e) { showToast('Ese archivo no es una animación de Paso (no se pudo leer).', true); return; }
         const raw = Array.isArray(data && data.animaciones) ? data.animaciones : [data];
-        const items = raw.map(a => {
+        animCleanWarn = [];
+        const items = raw.map(a0 => {
+          const a = pxUnpackSpec(a0);
           const spec = cleanAnimSpec(a);
           if (!spec) return null;
           const h = a.horario || {}, fe = a.fechas || {};
@@ -466,11 +509,15 @@
         }).filter(Boolean);
         if (!items.length) { showToast('No encontré animaciones válidas en ese archivo.', true); return; }
         const pkgName = String((data && (data.paquete || data.nombre)) || items[0].spec.nombre).slice(0, 50);
+        const packed = items.map(it => JSON.stringify(pxPackSpec(it.spec)));
         const add = (replace) => {
+          const keep = replace ? 0 : animsBytes();
+          const extra = packed.reduce((a, s) => a + s.length, 0);
+          if (keep + extra > ANIM_MAX_TOTAL) { showToast(`No entra: las animaciones ocuparían ${animKb(keep + extra)} (máximo ${animKb(ANIM_MAX_TOTAL)}). Borrá alguna o subí otras más cortas.`, true); return; }
           if (replace) pasoAnims.splice(0, pasoAnims.length);
           let ord = pasoAnims.reduce((m, r) => Math.max(m, Number(r.order || 0) + 1), 0);
-          items.forEach(it => {
-            pasoAnims.push({ id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: it.spec.nombre, pkg: pkgName, on: true, secs: it.secs, freq: it.freq, from: it.from, to: it.to, days: it.days, dateFrom: it.dateFrom, dateTo: it.dateTo, order: ord++, data: JSON.stringify(it.spec), added: Date.now() });
+          items.forEach((it, ii) => {
+            pasoAnims.push({ id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: it.spec.nombre, pkg: pkgName, on: true, secs: it.secs, freq: it.freq, from: it.from, to: it.to, days: it.days, dateFrom: it.dateFrom, dateTo: it.dateTo, order: ord++, data: packed[ii], added: Date.now() });
           });
           if (data && data.orden === 'mezclado') config.animShuffle = true;
           config.animsSeeded = true;
@@ -480,7 +527,8 @@
           showToast(`✓ ${items.length} animaci${items.length === 1 ? 'ón cargada' : 'ones cargadas'}`);
         };
         const body = openPasoModal('animUploadModal', '⬆️ ' + pkgName, `
-          <p class="pm-sub" style="margin-bottom:8px;">${items.length} animaci${items.length === 1 ? 'ón' : 'ones'}. Así se ven:</p>
+          <p class="pm-sub" style="margin-bottom:8px;">${items.length} animaci${items.length === 1 ? 'ón' : 'ones'} · ocupa${items.length === 1 ? '' : 'n'} ${animKb(packed.reduce((a, s) => a + s.length, 0))}. Así se ven:</p>
+          ${animCleanWarn.length ? `<div class="cv-warn" style="margin-bottom:8px;">⚠️ Ojo: ${escapeHtml(animCleanWarn.slice(0, 3).join(' · '))}. Puede verse distinta a lo pensado.</div>` : ''}
           <canvas id="animUploadCanvas" width="160" height="90" style="width:100%; image-rendering:pixelated; border-radius:8px; background:#000;"></canvas>
           <div id="animUploadNames" class="pm-sub" style="margin:6px 0 12px;">${items.map((it, i) => `<a href="#" onclick="animUploadShow(${i}); return false;" style="color:#38bdf8; margin-right:10px;">${escapeHtml(it.spec.nombre)}</a>`).join('')}</div>
           ${pasoAnims.length ? `<div style="display:flex; gap:8px;"><button class="btn btn-lg" type="button" style="flex:1;" id="animAddBtn">Sumar a las que hay</button><button class="btn btn-green btn-lg" type="button" style="flex:1;" id="animReplaceBtn">Reemplazar las que hay</button></div>`

@@ -1,5 +1,5 @@
     /* =========================================================
-       v23 · MOTOR DE ANIMACIONES PIXEL (segunda pantalla)
+       v23 · MOTOR DE ANIMACIONES PIXEL (segunda pantalla) · v25: vueltas sincronizadas, partículas por segundo, precios nítidos, luces y brillo
        - Lienzo de 160×90 cuadraditos, agrandado sin suavizar.
        - Letra de 5×7, 12 cuadros por segundo, se pausa si la pantalla no se ve.
        - Las animaciones son DATOS (no código): ver ANIMACIONES-FORMATO.md.
@@ -41,6 +41,68 @@
         for (let r = 0; r < 7; r++) for (let b = 0; b < 5; b++) if (gl[r] & (16 >> b)) P(x + (i * 6 + b) * k, y + r * k, k, k, color);
       }
     }
+    const PX_NUM = { H: 42, g: {"0":[36,42,"000000000.0001f8000.001fff000.007fffe00.01fffff00.03fffff80.07fffffc0.0ffffffe0.1fffffff0.1fffffff8.3fffffff8.3fffffffc.7fff1fffc.7ffe0fffc.7ffc07ffe.fffc07ffe.fffc03ffe.fffc03ffe.fff803fff.fff803fff.fff803fff.fff803fff.fff803fff.fff803fff.fff803fff.fff803fff.fffc03ffe.fffc03ffe.fffc07ffe.7ffc07ffe.7ffe07ffc.7fff0fffc.3fffffffc.3fffffff8.1fffffff8.1fffffff0.0ffffffe0.07fffffc0.03fffff80.01fffff00.00ffffe00.001fff800"],"1":[21,42,"000000.000000.fffff8.fffff8.fffff8.fffff8.fffff8.fffff8.fffff8.fffff8.fffff8.fffff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8.01fff8"],"2":[34,42,"000000000.0003e0000.007fff000.03ffffc00.07fffff00.1ffffff80.3ffffffc0.7ffffffe0.7ffffffe0.ffffffff0.ffffffff0.7fffffff0.1ff83fff8.07e01fff8.01c01fff8.00001fff8.00001fff0.00003fff0.00003fff0.00007ffe0.0000fffe0.0001fffc0.0003fffc0.0007fff80.000ffff00.001fffe00.007fffc00.00ffff800.01ffff000.03fffe000.07fff8000.0fffffff8.1fffffffc.3fffffffc.3fffffffc.3fffffffc.3fffffffc.3fffffffc.3fffffffc.3fffffffc.3fffffffc.3fffffffc"],"3":[34,42,"000000000.000000000.3fffffff0.3fffffff0.3fffffff0.3fffffff0.3fffffff0.3fffffff0.3fffffff0.3fffffff0.3ffffffe0.3ffffffc0.0001fff80.0001fff00.0003ffe00.0007ffc00.000fff800.001fff000.003fffc00.003ffff00.003ffffc0.003ffffe0.003fffff0.003fffff0.003fffff8.003fffff8.003fffff8.00001fffc.00000fffc.00000fffc.0c000fff8.1fc03fff8.1fffffff8.3fffffff8.3fffffff0.7fffffff0.7ffffffe0.fffffffc0.fffffff80.fffffff00.3fffffe00.07ffff000"],"4":[39,42,"0000000000.0000000000.00007ffe00.0000fffc00.0001fff800.0001fff800.0003fff000.0007ffe000.0007ffe000.000fffc000.001fff8000.001fff8000.003fff0000.007ffe0000.007ffe0000.00fffc0000.01fff80000.03fff80000.03fff00000.07ffe7ffc0.0fffe7ffc0.0fffc7ffc0.1fff87ffc0.3fff87ffc0.3fff07ffc0.7ffffffffe.fffffffffe.fffffffffe.fffffffffe.fffffffffe.fffffffffe.fffffffffe.fffffffffe.fffffffffe.fffffffffe.000007ffc0.000007ffc0.000007ffc0.000007ffc0.000007ffc0.000007ffc0.000007ffc0"],"5":[33,42,"000000000.000000000.0ffffffe0.0ffffffe0.0ffffffe0.0ffffffe0.0ffffffe0.0ffffffe0.0ffffffe0.1ffffffe0.1ffffffe0.1ffffffe0.1ffe00000.1ffe00000.1ffe00000.1ffe00000.1ffff0000.1fffff800.1fffffe00.1ffffff80.1ffffffc0.3ffffffe0.3fffffff0.3fffffff0.3fffffff0.3fffffff8.0001ffff8.00001fff8.00000fff8.00000fff8.1c001fff8.1fc03fff8.3fffffff8.3fffffff0.7fffffff0.7ffffffe0.7ffffffe0.fffffffc0.fffffff80.fffffff00.3fffffc00.07ffff000"],"6":[35,42,"000000000.00001fc00.0003fffc0.001fffff8.007fffffc.00ffffffc.03ffffff8.07ffffff8.07ffffff0.0fffffff0.1ffffffe0.3ffffffe0.3fffc01c0.7fff00000.7ffe00000.7ffe00000.fffc3f000.fffdffe00.fffffff80.fffffffe0.ffffffff0.ffffffff0.ffffffff8.ffffffffc.ffffffffc.ffffffffc.fffe07ffe.fffc07ffe.fffc03ffe.fffc03ffe.7ffc03ffe.7ffc03ffe.7ffe07ffe.3fff9fffc.3fffffffc.1fffffff8.0fffffff8.0fffffff0.03fffffe0.01fffffc0.00fffff00.001fffc00"],"7":[34,42,"000000000.000000000.ffffffffc.ffffffffc.ffffffffc.ffffffffc.ffffffffc.ffffffffc.ffffffffc.ffffffffc.ffffffffc.ffffffffc.ffffffff8.ffe01fff8.ffe03fff8.ffe03fff0.ffe07fff0.ffe07ffe0.0000fffe0.0000fffe0.0000fffc0.0001fffc0.0001fff80.0003fff80.0003fff00.0007fff00.0007fff00.0007ffe00.000fffe00.000fffc00.001fffc00.001fffc00.003fff800.003fff800.003fff000.007fff000.007ffe000.00fffe000.00fffe000.01fffc000.01fffc000.01fff8000"],"8":[36,42,"000000000.0003fe000.003fffc00.00fffff00.03fffffc0.07fffffe0.0fffffff0.1fffffff8.1fffffffc.3fffffffc.3fff9fffe.3fff07ffe.3ffe07ffe.3ffe07ffe.3ffe07ffe.3fff07ffc.1fff0fffc.1fffffffc.0fffffff8.0fffffff0.07fffffe0.07fffffe0.0fffffff8.1fffffffc.3fffffffe.3fffffffe.7fff07fff.7ffe03fff.7ffc03fff.fffc01fff.fffc01fff.7ffc03fff.7ffe03fff.7fff8ffff.7fffffffe.3fffffffe.3fffffffc.1fffffff8.0fffffff0.07fffffe0.01fffffc0.003fffe00"],"9":[35,42,"000000000.0007e0000.007ffe000.01ffffc00.07ffffe00.0ffffff80.1ffffffc0.3ffffffe0.7ffffffe0.7fffffff0.ffffffff8.fffc0fff8.fff80fffc.fff807ffc.fff807ffc.fff807ffe.fff80fffe.fffc0fffe.ffff3fffe.ffffffffe.7fffffffe.7fffffffe.3fffffffe.1fffffffe.0fffffffe.07ffffffe.01fff7ffc.003f87ffc.00000fffc.00001fffc.00003fff8.06007fff8.0fffffff0.0fffffff0.1ffffffe0.1ffffffc0.3ffffff80.3ffffff00.7fffffe00.7fffffc00.3fffff000.0ffff8000"],"$":[36,42,"0003fc000.0003fe000.003ffff80.00ffffff0.03ffffffc.07ffffffc.0fffffff8.1fffffff8.3fffffff8.3fffffff0.7fffffff0.7ffffffe0.7ffe007e0.7ffc001c0.fffc00000.fffe00000.ffffc0000.7ffffe000.7fffffc00.7ffffff80.3ffffffe0.1fffffff0.1fffffff8.07ffffffc.03ffffffe.007fffffe.000fffffe.00007ffff.00000ffff.080003fff.1e0003fff.1fc003ffe.3ffe0fffe.3fffffffe.3fffffffe.7fffffffc.7fffffff8.ffffffff0.ffffffff0.7ffffffc0.1ffffff00.03ffffc00"],".":[15,42,"0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0fe0.1ff8.3ffc.7ffc.7ffe.fffe.fffe.fffe.fffe.fffe.7ffc.3ffc.3ff8.0ff0"],",":[15,52,"0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0000.0fe0.1ff8.3ffc.7ffc.7ffe.fffe.fffe.fffe.fffe.fffe.7ffe.3ffc.3ffc.0ffc.0ff8.1ff8.1ff0.1ff0.3fe0.3fe0.3fc0.7fc0.7f80.0000"],"+":[29,42,"00000000.00000000.00000000.00000000.00000000.00000000.00000000.00000000.007ff000.007ff000.007ff000.007ff000.007ff000.007ff000.007ff000.007ff000.007ff000.fffffff8.fffffff8.fffffff8.fffffff8.fffffff8.fffffff8.fffffff8.fffffff8.fffffff8.fffffff8.007ff000.007ff000.007ff000.007ff000.007ff000.007ff000.007ff000.007ff000.007ff000.00000000.00000000.00000000.00000000.00000000.00000000"],"-":[17,42,"00000.00000.00000.00000.00000.00000.00000.00000.00000.00000.00000.00000.00000.00000.00000.00000.00000.00000.00000.00000.00000.ffff8.ffff8.ffff8.ffff8.ffff8.ffff8.ffff8.ffff8.ffff8.00000.00000.00000.00000.00000.00000.00000.00000.00000.00000.00000.00000"],"%":[50,42,"0000000000000.0020000000000.03fe00003fe00.0fff80007fe00.1fffc000ffc00.3fffe001ff800.7ffff001ff800.7ffff003ff000.7f8ff007fe000.ff8ff807fe000.ff07f80ffc000.ff07f81ff8000.ff07f81ff0000.ff07f83ff0000.ff07f87fe0000.ff07f87fc0000.ff8ff8ffc0000.7ffff1ff80000.7ffff1ff00000.3fffe3ff00000.1fffc7fe07e00.0fff87fc1ff80.07ff0ffc7ffc0.00f81ff8ffff0.00001ff1ffff0.00003ff1ffff8.00007fe3ffff8.00007fc3fc7fc.0000ffc7fc3fc.0001ff87f83fc.0003ff07f83fc.0003ff07f83fc.0007fe07f83fc.000ffc07f83fc.000ff807fc3fc.001ff803fc7fc.003ff003ffff8.003fe001ffff8.007fe001ffff0.00ffc000ffff0.00ff80007ffc0.01ff80001ff80"],"x":[37,42,"0000000000.0000000000.0000000000.0000000000.0000000000.0000000000.0000000000.0000000000.0000000000.0000000000.0000000000.fffe01fff0.7fff03fff0.3fff07ffe0.3fff87ffc0.1fffcfff80.0fffdfff80.07ffffff00.07fffffe00.03fffffc00.01fffffc00.01fffff800.00fffff000.007fffe000.003fffe000.003fffc000.001fffc000.001fffe000.003fffe000.007ffff000.00fffff800.01fffffc00.01fffffc00.03fffffe00.07ffffff00.0fffffff80.0fff9fff80.1fff8fffc0.3fff0fffe0.7ffe07ffe0.7ffe07fff0.fffc03fff8"],"X":[44,42,"00000000000.00000000000.ffff000fffe.7fff000fffc.3fff801fff8.3fffc03fff8.1fffc03fff0.0fffe07ffe0.07fff0fffc0.07fff0fffc0.03fff9fff80.01fffffff00.01fffffff00.00ffffffe00.007fffffc00.007fffff800.003fffff800.001fffff000.000ffffe000.000ffffe000.0007fffc000.0003fff8000.0007fffc000.0007fffe000.000ffffe000.001fffff000.001fffff800.003fffffc00.007fffffc00.00ffffffe00.00fffffff00.01fffffff00.03fffbfff80.03fff1fffc0.07fff0fffe0.0fffe0fffe0.1fffc07fff0.1fffc03fff8.3fff803fff8.7fff801fffc.7fff001fffe.fffe000ffff"]} };
+    // v25: números "nítidos" para precios: cifras dibujadas con más detalle (más cuadraditos por número).
+    const PX_NUM_CACHE = {};
+    function pxNumGlyph(ch, h) {
+      const g = PX_NUM.g[ch]; if (!g) return null;
+      const key = ch + '|' + h; if (PX_NUM_CACHE[key]) return PX_NUM_CACHE[key];
+      const [w, rowsN, hex] = g; const rows = hex.split('.');
+      const bit = (x, y) => { const r = rows[y]; if (!r) return 0; const v = parseInt(r[x >> 2] || '0', 16); return (v >> (3 - (x & 3))) & 1; };
+      const s = h / PX_NUM.H, tw = Math.max(1, Math.round(w * s)), th = Math.max(1, Math.round(rowsN * s));
+      const out = [];
+      for (let y = 0; y < th; y++) {
+        const row = [];
+        for (let x = 0; x < tw; x++) {
+          const x0 = Math.floor(x / s), x1 = Math.max(x0 + 1, Math.floor((x + 1) / s)), y0 = Math.floor(y / s), y1 = Math.max(y0 + 1, Math.floor((y + 1) / s));
+          let on = 0, n = 0; for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) { on += bit(xx, yy); n++; }
+          row.push(on / n >= 0.45 ? 1 : 0);
+        }
+        out.push(row);
+      }
+      return (PX_NUM_CACHE[key] = { w: tw, rows: out });
+    }
+    function pxNumWidth(str, k) {
+      const s = pxNormalize(str), h = 7 * k, gap = Math.max(1, Math.round(k / 2)); let w = 0;
+      for (const ch of s) { const g = pxNumGlyph(ch, h); w += (g ? g.w : 5 * k) + gap; }
+      return Math.max(0, w - gap);
+    }
+    // Texto con las cifras nítidas y las letras con la letra pixel de siempre.
+    function pxTextNum(ctx, str, x, y, color, k, center, shadow) {
+      k = Math.max(1, Math.round(k || 1));
+      const s = pxNormalize(str), h = 7 * k, gap = Math.max(1, Math.round(k / 2));
+      if (center) x = Math.round(x - pxNumWidth(s, k) / 2);
+      const P = pxDraw(ctx);
+      const paint = (ox, oy, col) => {
+        let cx = x + ox;
+        for (const ch of s) {
+          const g = pxNumGlyph(ch, h);
+          if (g) {
+            for (let r = 0; r < g.rows.length; r++) { const row = g.rows[r]; for (let c = 0; c < row.length; c++) if (row[c]) P(cx + c, y + oy + r, 1, 1, col); }
+            if (ch === '$') { const bw = Math.max(1, Math.round(k / 2)), bx = cx + Math.floor((g.w - bw) / 2), ext = Math.max(1, Math.round(k * 0.6)); P(bx, y + oy - ext, bw, ext, col); P(bx, y + oy + h, bw, ext, col); }
+            cx += g.w + gap;
+          }
+          else { const gl = PX_FONT[ch] || PX_FONT[' ']; for (let r = 0; r < 7; r++) for (let b = 0; b < 5; b++) if (gl[r] & (16 >> b)) P(cx + b * k, y + oy + r * k, k, k, col); cx += 5 * k + gap; }
+        }
+      };
+      if (shadow) { const o = Math.max(1, Math.round(k / 2)); paint(o, o, shadow); }
+      paint(0, 0, color);
+    }
+    function pxIsPrice(txt) { return /\$\s*\d/.test(String(txt || '')); }
+    // v25: luces de marquesina alrededor del borde (van en todas las animaciones salvo "luces": false).
+    function pxLights(ctx, t, cols) {
+      const P = pxDraw(ctx);
+      cols = Array.isArray(cols) && cols.length ? cols : ['#ffd23f', '#ff5d8f', '#4ee6c0'];
+      const step = 8, ph = Math.floor(t * 4);
+      const spots = [];
+      for (let x = 2; x < PX_W - 2; x += step) { spots.push([x, 0]); spots.push([PX_W - 2 - x, PX_H - 2]); }
+      for (let y = 9; y < PX_H - 6; y += step) { spots.push([0, y]); spots.push([PX_W - 2, PX_H - y]); }
+      spots.forEach(([sx, sy], i) => {
+        const on = (i + ph) % 3 !== 0;
+        P(sx, sy, 2, 2, on ? cols[(i + ph) % cols.length] : '#3a3a55');
+        if (on) P(sx, sy, 1, 1, '#ffffff');
+      });
+    }
     function pxCoin(P, x, y, f) {
       const w = [6, 4, 2, 4][((f % 4) + 4) % 4];
       const ox = x + (6 - w) / 2;
@@ -58,6 +120,13 @@
       const to = Array.isArray(L.visible) ? Number(L.visible[1] ?? 1e9) : Number(L.hasta ?? 1e9);
       return tc >= from && tc < to;
     }
+    // Tiempo "de la capa": con ciclo, cuenta desde que empieza cada vuelta (y desde que la capa aparece).
+    function pxLocalTime(L, t) {
+      const cyc = Number(L.ciclo || 0);
+      if (!(cyc > 0)) return t;
+      const from = Array.isArray(L.visible) ? Number(L.visible[0] || 0) : Number(L.desde || 0);
+      return Math.max(0, (t % cyc) - from);
+    }
     function pxInitLayer(L, rnd) {
       const st = {};
       const n = Math.max(0, Math.min(200, Number(L.cantidad || 0)));
@@ -70,7 +139,9 @@
     function pxDrawLayer(ctx, L, st, t, frame) {
       if (!L || !pxLayerVisible(L, t)) return;
       const P = pxDraw(ctx);
-      const sp = Number(L.velocidad || 1);
+      // v25: las partículas avanzan por segundo (antes por cuadro): igual en una PC lenta que en una rápida.
+      const dt = Math.max(0, Math.min(0.5, t - (st.lastT == null ? t : st.lastT))); st.lastT = t;
+      const sp = Number(L.velocidad || 1) * dt * 12;
       switch (L.tipo) {
         case 'rect': P(Number(L.x || 0), Number(L.y || 0), Number(L.w || 1), Number(L.h || 1), L.color || '#ffffff'); break;
         case 'lineas': { const step = Math.max(2, Number(L.cada || 6)); for (let y = 0; y < PX_H; y += step) P(0, y, PX_W, 1, L.color || '#222244'); break; }
@@ -91,17 +162,17 @@
         }
         case 'burbujas': {
           const h = Number(L.alto || 22);
-          st.items.forEach(b => { const by = (t * 20 * sp + b.off) % h; P(Number(L.x || 0) + (b.off % 3) * 2, Number(L.y || 0) - by, 1, 1, L.color || '#bfe8ff'); });
+          st.items.forEach(b => { const by = (t * 20 * Number(L.velocidad || 1) + b.off) % h; P(Number(L.x || 0) + (b.off % 3) * 2, Number(L.y || 0) - by, 1, 1, L.color || '#bfe8ff'); });
           break;
         }
         case 'texto': {
           let txt = L.texto || '', color = L.color || '#ffffff';
           if (Array.isArray(L.alternar) && L.alternar.length) {
-            const it = L.alternar[Math.floor(t / Number(L.alternarCada || 2.5)) % L.alternar.length] || {};
+            const it = L.alternar[Math.floor(pxLocalTime(L, t) / Number(L.alternarCada || 2.5)) % L.alternar.length] || {};
             if (it.texto !== undefined) txt = it.texto;
             if (it.color) color = it.color;
           }
-          if (Array.isArray(L.parpadeo) && L.parpadeo.length) color = L.parpadeo[Math.floor(t / Number(L.cada || 0.5)) % L.parpadeo.length];
+          if (Array.isArray(L.parpadeo) && L.parpadeo.length) color = L.parpadeo[Math.floor(pxLocalTime(L, t) / Number(L.cada || 0.5)) % L.parpadeo.length];
           if (L.escribir) {
             const cyc = Number(L.ciclo || 0);
             const tc = (cyc > 0 ? t % cyc : t) - Number(L.desde || 0);
@@ -110,19 +181,23 @@
           let y = Number(L.y || 0);
           if (L.subir) { const cyc = Number(L.ciclo || 0); const tc = cyc > 0 ? t % cyc : t; y -= Math.min(1, Math.max(0, (tc - Number(L.desde || 0)) / Number(L.subir.segundos || 1))) * Number(L.subir.px || 12); }
           const k = Math.max(1, Math.min(6, Math.round(Number(L.escala || 1))));
-          pxText(ctx, txt, Number(L.x ?? 80), y, color, k, L.centrado !== false, L.sombra || null);
+          const nit = k >= 2 && (L.nitido === true || (L.nitido !== false && pxIsPrice(txt)));
+          if (nit) pxTextNum(ctx, txt, Number(L.x ?? 80), y, color, k, L.centrado !== false, L.sombra || null);
+          else pxText(ctx, txt, Number(L.x ?? 80), y, color, k, L.centrado !== false, L.sombra || null);
           break;
         }
         case 'dibujo': {
           const frames = Array.isArray(L.cuadros) && L.cuadros.length ? L.cuadros : [L.filas || []];
-          const rows = frames[Math.floor(t / Number(L.cadaCuadro || 0.2)) % frames.length] || [];
+          // v25: con "ciclo", cada vuelta arranca igual (cuadro 0 cuando la capa aparece).
+          const tl = pxLocalTime(L, t);
+          const rows = frames[Math.floor(tl / Number(L.cadaCuadro || 0.2)) % frames.length] || [];
           const pal = L.paleta || {};
           const k = Math.max(1, Math.min(6, Math.round(Number(L.escala || 1))));
           let x = Number(L.x || 0), y = Number(L.y || 0);
-          if (L.rebote) y -= Math.abs(Math.sin(t * Number(L.rebote.velocidad || 3) + Number(L.rebote.fase || 0))) * Number(L.rebote.alto || 8);
+          if (L.rebote) y -= Math.abs(Math.sin(tl * Number(L.rebote.velocidad || 3) + Number(L.rebote.fase || 0))) * Number(L.rebote.alto || 8);
           if (L.mover) {
             const w = (rows[0] || '').length * k;
-            x += Number(L.mover.vx || 0) * t; y += Number(L.mover.vy || 0) * t;
+            x += Number(L.mover.vx || 0) * tl; y += Number(L.mover.vy || 0) * tl;
             if (L.mover.vuelta !== false) { const span = PX_W + w; x = ((x + w) % span + span) % span - w; }
           }
           for (let r = 0; r < rows.length; r++) {
@@ -151,8 +226,71 @@
           if (fill >= 1 && L.texto) pxText(ctx, L.texto, x + w / 2, y + h + 4 - ((t % cyc) / cyc - 0.77) * 30, Math.floor(t * 6) % 2 ? '#ffd23f' : '#ffffff', 1, true);
           break;
         }
+        case 'brillo': {
+          // destello dorado tipo dibujito: estrellita de 4 puntas que crece, titila y se va.
+          const cada = Math.max(0.8, Number(L.cada || 3)), dur = Math.min(cada, Number(L.dura || 0.8));
+          const ph = ((t + Number(L.fase || 0)) % cada) / dur;
+          if (ph >= 1) break;
+          const sz = Math.round(Math.sin(Math.PI * ph) * Number(L.tam || 4));
+          const bx = Math.round(Number(L.x ?? PX_W - 10)), by = Math.round(Number(L.y ?? 9));
+          const col = L.color || '#fff3a0', mid = L.color2 || '#ffd23f';
+          for (let i = 1; i <= sz; i++) { const c = i < sz ? mid : col; P(bx + i, by, 1, 1, c); P(bx - i, by, 1, 1, c); P(bx, by + i, 1, 1, c); P(bx, by - i, 1, 1, c); }
+          if (sz >= 3) { P(bx + 1, by + 1, 1, 1, mid); P(bx - 1, by - 1, 1, 1, mid); P(bx + 1, by - 1, 1, 1, mid); P(bx - 1, by + 1, 1, 1, mid); }
+          if (sz > 0) P(bx, by, 1, 1, '#ffffff');
+          break;
+        }
         default: break;
       }
+    }
+
+    /* ---------- v25: animaciones compactas (cada fila de dibujo distinta se guarda una sola vez) ---------- */
+    function pxPackSpec(spec) {
+      if (!spec || !Array.isArray(spec.capas)) return spec;
+      const dic = [], idx = new Map();
+      const id = (r) => { r = String(r); if (!idx.has(r)) { idx.set(r, dic.length); dic.push(r); } return idx.get(r); };
+      const capas = spec.capas.map(L => {
+        const o = Object.assign({}, L);
+        if (Array.isArray(L.filas)) { o.filasN = L.filas.map(id); delete o.filas; }
+        if (Array.isArray(L.cuadros)) { o.cuadrosN = L.cuadros.map(fr => (fr || []).map(id)); delete o.cuadros; }
+        return o;
+      });
+      return Object.assign({}, spec, { capas, dic: dic.map(pxRle) });
+    }
+    // Filas repetitivas ("          bb      ") → "~ a.bb~ 6." (tramos de 4 o más iguales).
+    function pxRle(r) {
+      let out = '', i = 0;
+      while (i < r.length) {
+        const c = r[i]; let n = 1; while (i + n < r.length && r[i + n] === c) n++;
+        if (n >= 4) out += '~' + c + n.toString(36) + '.';
+        else for (let k = 0; k < n; k++) out += c === '~' ? '~~' : c;
+        i += n;
+      }
+      return out;
+    }
+    function pxUnrle(r) {
+      r = String(r || ''); if (r.indexOf('~') < 0) return r;
+      let out = '', i = 0;
+      while (i < r.length) {
+        const c = r[i];
+        if (c !== '~') { out += c; i++; continue; }
+        if (r[i + 1] === '~') { out += '~'; i += 2; continue; }
+        const ch = r[i + 1], dot = r.indexOf('.', i + 2);
+        const n = parseInt(r.slice(i + 2, dot), 36) || 0;
+        out += ch.repeat(Math.min(n, 400)); i = dot + 1;
+      }
+      return out;
+    }
+    function pxUnpackSpec(spec) {
+      if (!spec || !Array.isArray(spec.dic) || !Array.isArray(spec.capas)) return spec;
+      const dic = spec.dic.map(pxUnrle), row = i => dic[i] || '';
+      const capas = spec.capas.map(L => {
+        const o = Object.assign({}, L);
+        if (Array.isArray(L.filasN)) { o.filas = L.filasN.map(row); delete o.filasN; }
+        if (Array.isArray(L.cuadrosN)) { o.cuadros = L.cuadrosN.map(fr => (fr || []).map(row)); delete o.cuadrosN; }
+        return o;
+      });
+      const out = Object.assign({}, spec, { capas }); delete out.dic;
+      return out;
     }
 
     /* ---------- Reproductor ---------- */
@@ -175,6 +313,7 @@
       ctx.fillStyle = (spec && spec.fondo) || '#0b0b24'; ctx.fillRect(0, 0, PX_W, PX_H);
       if (!spec) return;
       (spec.capas || []).forEach((L, i) => { try { pxDrawLayer(ctx, L, this.state[i] || {}, t, this.frame); } catch (e) {} });
+      if (spec.luces !== false) { try { pxLights(ctx, t, spec.lucesColores); } catch (e) {} }
       this.frame++;
     };
     PixelPlayer.prototype.start = function () {

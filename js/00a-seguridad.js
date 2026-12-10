@@ -393,7 +393,8 @@
         rewardPct: config.rewardPct !== undefined ? Number(config.rewardPct) : 4,
         animOn: config.animOn !== false,
         animShuffle: Boolean(config.animShuffle),
-        packHint: config.packHint !== false
+        packHint: config.packHint !== false,
+        clubUrl: String(config.clubUrl || '')
       };
     }
 

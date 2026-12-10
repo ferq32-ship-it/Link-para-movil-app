@@ -1712,3 +1712,31 @@ body.pxv23 .px-thanks-cash .px-cash-big { font-size: clamp(40px, 8vh, 90px); }
 .v25-meter-t { font-weight: 800; margin-bottom: 6px; }
 .v25-bar { height: 12px; background: #27272a; border-radius: 6px; overflow: hidden; margin: 6px 0; }
 .v25-bar span { display: block; height: 100%; border-radius: 6px; }
+
+/* ===== v26: pantalla de compra ordenada (izq: compra y total · der: club y promos) ===== */
+body.pxv23.v26 .cust-items-box { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+body.pxv23.v26 .cust-items-list { flex: 1 1 auto; min-height: 0; overflow: hidden; margin-top: 4px; }
+body.pxv23.v26 .px-more-above { text-align: center; color: #8f8fd0; font-size: 1rem; font-weight: 700; min-height: 1.3em; }
+body.pxv23.v26 .px-left-foot { flex: none; border-top: 2px solid #2c2c5a; padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+body.pxv23.v26 .px-left-foot .px-save { text-align: right; }
+body.pxv23.v26 .px-left-foot .px-cash { align-self: stretch; }
+body.pxv23.v26 .px-left-foot .px-total2 { margin-top: 0; }
+body.pxv23.v26 .cust-summary-box { gap: 12px; padding: 12px 0; align-items: stretch; }
+body.pxv23.v26 #custSocioBox { border: 2px solid #4ee6c0; border-radius: 14px; padding: 12px 16px; background: #10123a; text-align: left; }
+body.pxv23.v26 .px-socio-name { font-size: 1.6rem; font-weight: 800; }
+body.pxv23.v26 #custSocioBox .px-socio-row:nth-child(2) .px-ico { display: none; }
+body.pxv23.v26 #custSocioBox .px-socio-row:nth-child(2) { font-size: 1.15rem; color: #d7d7f5; }
+body.pxv23.v26 .px-socio-hint { font-size: 1rem; }
+body.pxv23.v26 #custCanjeBox { border-radius: 14px; background: #10123a; text-align: left; }
+body.pxv23.v26 .px-packhint { border-radius: 12px; font-size: 1.15rem; text-align: left; }
+body.pxv23.v26 .px-club { border-radius: 14px; }
+body.pxv23.v26 .px-mini { flex: 1 1 0; min-height: 0; border-radius: 12px; }
+body.pxv23.v26 .px-mini canvas { border: 3px solid #ffd23f; border-radius: 10px; }
+body.pxv23 .px-thanks-cash { transition: opacity .25s; }
+
+/* ===== v26: casillas de clave sin cartel de Chrome y socio nuevo durante la compra ===== */
+.paso-mask { -webkit-text-security: disc; text-security: disc; }
+.club-join-banner { background: rgba(34,197,94,0.12); border: 1px solid #22c55e; border-radius: 10px; padding: 8px 10px; margin: 6px 0; color: #dcfce7; font-size: 0.9rem; }
+.club-join-btns { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.club-join-btns .btn { padding: 6px 10px; font-size: 0.82rem; }
+body.pxv23.v26 .px-mini { align-items: flex-start; }

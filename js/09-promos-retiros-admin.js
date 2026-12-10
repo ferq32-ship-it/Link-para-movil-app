@@ -828,7 +828,7 @@
                 <div style="font-size:0.78rem; color:#a1a1aa;">DNI ${escapeHtmlLite(c.dni)} · ${c.purchases} ${c.purchases === 1 ? 'compra' : 'compras'}</div>
               </div>
               <div style="display:flex; align-items:center; gap:8px;">
-                <span class="badge badge-pts" style="font-size:0.84rem;">+${c.monthPoints} pts</span>
+                <span class="badge badge-cash" style="font-size:0.84rem;">${formatMoney(c.spent)}</span>
                 ${waBtn}
               </div>
             </div>
@@ -853,7 +853,7 @@
 
       const ranked = computeRankingForYearMonth(selectedYm);
       const periodLabel = selectedYm === prevYm ? `mes anterior (${formatMonthLabelEs(prevYm)})` : formatMonthLabelEs(currentYm);
-      const note = `<div style="font-size:0.74rem; color:#a1a1aa; margin-bottom:6px;">Cuenta los puntos que cada socio <b>sumó en ${escapeHtml(formatMonthLabelEs(selectedYm))}</b> (no el saldo). Empate: más compras; si sigue igual, el que llegó primero.</div>`;
+      const note = `<div style="font-size:0.74rem; color:#a1a1aa; margin-bottom:6px;">Cuenta lo que cada socio <b>gastó en ${escapeHtml(formatMonthLabelEs(selectedYm))}</b> (los canjes no restan). Empate: más compras; si sigue igual, el que llegó primero. Los montos se ven solo acá: al ganador se le avisan los puntos.</div>`;
 
       const listHtml = ranked.length === 0
         ? `<span style="color:#71717a;">Todavía no hay compras con puntos registradas en ${periodLabel}.</span>`
@@ -864,7 +864,7 @@
           return `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.06);">
             <span style="cursor:pointer;" onclick="openCustomerProfileModal('${escAttr(c.dni)}')" title="Ver ficha y consumo habitual">${medal} <strong>${escapeHtml(c.name)}</strong> <span style="color:#a1a1aa; font-size:0.76rem;">(${c.purchases} comp.)</span></span>
-            <span class="badge badge-pts">+${c.monthPoints} pts · Saldo: ${totalSaldo}</span>
+            <span class="badge badge-cash">${formatMoney(c.spent)}</span>
           </div>`;
         }).join('');
 

@@ -81,7 +81,6 @@
       if (r.from && r.to) out.horario = { desde: r.from, hasta: r.to };
       if (Array.isArray(r.days) && r.days.length) out.dias = r.days;
       if (r.dateFrom || r.dateTo) out.fechas = { desde: r.dateFrom || '', hasta: r.dateTo || '' };
-      if (r.luces === false) out.luces = false;
       return out;
     }
     function animDownload(id) {
@@ -111,11 +110,13 @@
       g.fillStyle = '#0b0b24'; g.fillRect(0, 0, W, Hh);
       // franja de arriba (letras pixel gorditas y centradas)
       const band = animVideoFrame.band || (animVideoFrame.band = (() => {
-        const c = document.createElement('canvas'); c.width = 120; c.height = 22; const b = c.getContext('2d');
-        b.fillStyle = '#1530c8'; b.fillRect(0, 0, 120, 22); b.fillStyle = '#ffd23f'; b.fillRect(0, 20, 120, 2);
-        const Wt = pxTextWidth('PASO MINIMARKET', 1) + 1, x0 = Math.round((120 - Wt) / 2), yT = 7;
-        const fat = (txt, x, col, sh) => { _basePxText(b, txt, x + 1, yT + 1, sh, 1, false); _basePxText(b, txt, x + 2, yT + 1, sh, 1, false); _basePxText(b, txt, x, yT, col, 1, false); _basePxText(b, txt, x + 1, yT, col, 1, false); };
-        fat('PASO', x0, '#ffd23f', '#c2410c'); fat('MINIMARKET', x0 + pxTextWidth('PASO ', 1), '#ffffff', '#1e3a8a');
+        // v26: franja con PASO nítido (letras armadas) y MINIMARKET en pixel limpio, centrado.
+        const c = document.createElement('canvas'); c.width = 240; c.height = 44; const b = c.getContext('2d');
+        b.fillStyle = '#1530c8'; b.fillRect(0, 0, 240, 44); b.fillStyle = '#ffd23f'; b.fillRect(0, 40, 240, 4);
+        const k = 2, wPaso = pxNumWidth('PASO', k), wMini = pxTextWidth('MINIMARKET', k), gapW = 10;
+        const x0 = Math.round((240 - (wPaso + gapW + wMini)) / 2), yT = 13;
+        _basePxTextNum(b, 'PASO', x0, yT, '#ffd23f', k, false, '#c2410c');
+        _basePxText(b, 'MINIMARKET', x0 + wPaso + gapW, yT, '#ffffff', k, false, '#1e3a8a');
         return c;
       })());
       g.drawImage(band, 0, 0, W, 198);
@@ -207,8 +208,8 @@
       step(3500, () => demoSend(Object.assign({}, base, { eventType: 'CART_UPDATE', cart: cartA, customerInfo: cust, extra: { view: Object.assign({}, viewA, { packHint: null, pointsNow: 1250, pointsLeft: 1250 }) } })));
       step(7000, () => demoSend(Object.assign({}, base, { eventType: 'CART_UPDATE', cart: cartA.concat([{ code: 'CANJE:demo', name: 'Fernet 750ml', price: 0, qty: 1, redeemPts: 900 }]), customerInfo: cust, extra: { view: Object.assign({}, viewA, { rows: rowsA.concat([canjeRow]), packHint: null, redeemPts: 900, pointsNow: 1250, pointsLeft: 350 }) } })));
       step(10500, () => demoSend(Object.assign({}, base, { eventType: 'CART_UPDATE', cart: cartA, customerInfo: cust, extra: { view: Object.assign({}, viewA, { rows: rowsA.concat([canjeRow]), packHint: null, redeemPts: 900, pointsNow: 1250, pointsLeft: 350, cash: { paid: 10000, change: 1990 } }) } })));
-      step(14000, () => demoSend(Object.assign({}, base, { eventType: 'SALE_COMPLETED', cart: [], customerInfo: null, extra: { loyaltySummary: { name: 'Ana Prueba', firstName: 'Ana', earnedPoints: 80, newBalance: 430 }, cash: { paid: 10000, change: 1990 }, canjePts: 900 } })));
-      step(20500, () => { try { broadcastState('CART_UPDATE'); } catch (e) {} });
+      step(14000, () => demoSend(Object.assign({}, base, { eventType: 'SALE_COMPLETED', cart: [], customerInfo: null, extra: { loyaltySummary: { name: 'Ana Prueba', firstName: 'Ana', earnedPoints: 80, newBalance: 430, earnedChances: 1, chancesNow: 4 }, cash: { paid: 10000, change: 1990 }, canjePts: 900 } })));
+      step(23000, () => { try { broadcastState('CART_UPDATE'); } catch (e) {} });
     }
 
     /* ---------- Promos: link del Club (para el QR de la pantalla del cliente) ---------- */

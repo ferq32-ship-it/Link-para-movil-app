@@ -60,7 +60,8 @@
       const saving = rows.reduce((a, r) => a + (r.saving || 0), 0);
       const units = list.reduce((a, it) => a + Number(it.qty || 0), 0);
       const redeemPts = list.reduce((a, it) => a + Number(it.redeemPts || 0) * Number(it.qty || 1), 0);
-      return { rows, total: Math.max(0, total), saving, units, redeemPts, packHint: packHintFor(rem) };
+      const packHint = packHintFor(rem); if (packHint) packHint.again = packs.some(pk => pk.name === packHint.pack);
+      return { rows, total: Math.max(0, total), saving, units, redeemPts, packHint };
     }
 
     // "Sumá y armá el pack": si al carrito le falta 1 unidad de 1 producto para completar un pack.
@@ -203,6 +204,7 @@
           const v = cartView();
           const cust = getSelectedCustomer();
           if (cust) { v.pointsNow = Number(cust.points || 0); v.pointsLeft = Math.max(0, v.pointsNow - v.redeemPts); }
+          if (cust && typeof cjWelcomeDni !== 'undefined' && cjWelcomeDni && String(cust.dni) === cjWelcomeDni) v.welcome = true;
           v.canjeOpen = !!document.getElementById('canjeModal');
           v.cash = v24CashNow();
           x.view = v;
@@ -282,6 +284,16 @@
       }).join('');
       const tv = document.getElementById('custTotalVal');
       if (tv) { tv.textContent = formatMoney(view.total); tv.dataset.v = String(view.total); }
+      // v26: la lista nunca tapa el total; se ve lo último escaneado y arriba se avisa cuántos quedan arriba.
+      requestAnimationFrame(() => {
+        try {
+          listEl.scrollTop = listEl.scrollHeight;
+          const top = listEl.getBoundingClientRect().top;
+          const hidden = Array.from(listEl.children).filter(r => r.getBoundingClientRect().top < top - 4).length;
+          const more = document.getElementById('custMoreAbove');
+          if (more) { more.textContent = hidden ? `▲ ${hidden} ${hidden === 1 ? 'producto' : 'productos'} más arriba` : ''; more.style.visibility = hidden ? 'visible' : 'hidden'; }
+        } catch (e) {}
+      });
       // v25: total grande en letra clara (para que se lea bien de lejos y sin confundir números).
       custEnsureExtras();
       const big = document.getElementById('custTotalBigVal');
@@ -302,9 +314,23 @@
       const tot = document.getElementById('pxTotalCanvas');
       if (tot) tot.insertAdjacentHTML('beforebegin', html); else sum.insertAdjacentHTML('beforeend', html);
       try { pxText(document.getElementById('pxTotalLbl').getContext('2d'), 'TOTAL', 0, 0, '#bfe9ff', 1, false); } catch (e) {}
-      custDrawClubQr();
+      // v26: a la izquierda va lo que se compra (lista arriba, ahorro/vuelto/total fijos abajo);
+      // a la derecha el club y las promos.
       const items = document.querySelector('#custCartStage .cust-items-box');
-      if (items && !document.getElementById('custCanjeFull')) items.insertAdjacentHTML('beforeend', '<div id="custCanjeFull" class="px-canje-full" style="display:none;"></div>');
+      if (items && !document.getElementById('custLeftFoot')) {
+        const listEl = document.getElementById('custItemsList');
+        if (listEl && !document.getElementById('custMoreAbove')) listEl.insertAdjacentHTML('beforebegin', '<div id="custMoreAbove" class="px-more-above" style="visibility:hidden;"></div>');
+        const foot = document.createElement('div'); foot.id = 'custLeftFoot'; foot.className = 'px-left-foot';
+        ['custCashBox', 'custSaveBox', 'custTotalBig'].forEach(id => { const el = document.getElementById(id); if (el) foot.appendChild(el); });
+        items.appendChild(foot);
+        document.body.classList.add('v26');
+      }
+      const sumBox = document.querySelector('#custCartStage .cust-summary-box');
+      const ph = document.getElementById('custPackHint'), mini = document.getElementById('pxMiniWrap');
+      if (sumBox && ph && mini) { sumBox.appendChild(ph); sumBox.appendChild(mini); }
+      custDrawClubQr();
+      const listBox = document.getElementById('custItemsList');
+      if (listBox && !document.getElementById('custCanjeFull')) listBox.insertAdjacentHTML('afterend', '<div id="custCanjeFull" class="px-canje-full" style="display:none;"></div>');
     }
 
     const CLUB_URL_DEFAULT = 'https://ferq32-ship-it.github.io/Club-Paso/';
@@ -329,13 +355,16 @@
       custEnsureExtras();
       const info = state.customerInfo;
       const paying = !!(state.qrActive || state.cardActive);
+      if (info && view && view.welcome) { const h = document.getElementById('custSocioHint'); if (h) h.textContent = '🎉 ¡Bienvenido al Club Paso!'; }
       const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; return el; };
       // Ahorro total
       const save = show('custSaveBox', !!(view && view.saving > 0));
       if (save && view && view.saving > 0) save.innerHTML = `⭐ AHORRÁS <b>${custMoney24(view.saving)}</b>`;
       // Sumá y armá el pack
       const ph = show('custPackHint', !!(view && view.packHint && !paying));
-      if (ph && view && view.packHint) ph.innerHTML = `🎁 Sumá <b>${escapeHtml(view.packHint.missing)}</b> y pagás el pack <b>${custMoney24(view.packHint.price)}</b>`;
+      if (ph && view && view.packHint) ph.innerHTML = view.packHint.again
+        ? `🎁 Sumá <b>1 ${escapeHtml(view.packHint.missing)}</b> y armás otro pack`
+        : `🎁 Sumá <b>1 ${escapeHtml(view.packHint.missing)}</b> y te llevás el pack a <b>${custMoney24(view.packHint.price)}</b>`;
       // Vuelto en grande
       const cashOn = !!(view && view.cash && view.cash.change > 0);
       const cb = show('custCashBox', cashOn);

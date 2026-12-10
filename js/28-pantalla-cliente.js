@@ -33,8 +33,6 @@
         if (ANIM_SPEC_CACHE.has(key)) spec = ANIM_SPEC_CACHE.get(key);
         else { try { spec = pxUnpackSpec(JSON.parse(rec.data || 'null')); } catch (e) { spec = null; } ANIM_SPEC_CACHE.set(key, spec); }
       }
-      // v25: luces en todas, salvo que la animación diga "luces": false o se apaguen en su tarjeta.
-      if (spec && rec.luces === false && spec.luces !== false) spec = Object.assign({}, spec, { luces: false });
       return spec;
     }
     const _basePxTextNum = pxTextNum;
@@ -196,11 +194,11 @@
         const redeem = view ? Number(view.redeemPts || 0) : 0;
         const ptsNow = view && view.pointsNow != null ? Number(view.pointsNow) : Number(info.points || 0);
         const ptsLeft = view && view.pointsLeft != null ? Number(view.pointsLeft) : ptsNow;
-        document.getElementById('custSocioPts').innerHTML = `<b>${escapeHtml(custFirstName(info))}</b> · <b class="px-gold">${ptsNow.toLocaleString('es-AR')} pts</b>` +
-          (redeem ? ` · canje −${redeem} · te quedan <b class="px-gold">${ptsLeft.toLocaleString('es-AR')}</b>` : '') +
-          (info.earnedNow ? ` <span class="px-dim">(+${info.earnedNow} con esta compra)</span>` : '');
+        // v26: tarjeta del socio más simple: nombre y puntos en grande; abajo lo que suma esta compra y las chances.
+        document.getElementById('custSocioPts').innerHTML = `<span class="px-socio-name">${escapeHtml(custFirstName(info))} · <b class="px-gold">${(redeem ? ptsLeft : ptsNow).toLocaleString('es-AR')} pts</b></span>` +
+          (redeem ? ` <span class="px-dim">(canje −${redeem.toLocaleString('es-AR')})</span>` : '');
         const ch = Number(info.chances || 0);
-        document.getElementById('custSocioChances').innerHTML = `<b class="px-gold">${ch} chance${ch === 1 ? '' : 's'}</b> en el sorteo del mes`;
+        document.getElementById('custSocioChances').innerHTML = (info.earnedNow ? `+${Number(info.earnedNow).toLocaleString('es-AR')} pts con esta compra · ` : '') + `🎟 <b class="px-gold">${ch}</b> chance${ch === 1 ? '' : 's'}`;
         const need = Number(info.chanceNeed || 0);
         document.getElementById('custSocioHint').textContent = need > 0 && !state.qrActive && !state.cardActive ? `Te faltan ${custMoney(need)} para otra chance` : '';
         sb.style.display = '';
@@ -236,32 +234,59 @@
       const cash = (state.extra && state.extra.cash) || null;
       const hasCash = !!(cash && cash.change > 0);
       const canjePts = Number((state.extra && state.extra.canjePts) || 0);
-      if (hasCash) stage.insertAdjacentHTML('beforeend', `<div class="px-thanks-cash"><div>Pagaste con ${escapeHtml(custMoney(cash.paid))}</div><div class="px-cash-big">TU VUELTO ${escapeHtml(custMoney(cash.change))}</div></div>`);
+      if (hasCash) stage.insertAdjacentHTML('beforeend', `<div class="px-thanks-cash" id="pxThanksCash"><div>Pagaste con ${escapeHtml(custMoney(cash.paid))}</div><div class="px-cash-big">TU VUELTO ${escapeHtml(custMoney(cash.change))}</div></div>`);
       const name = ls ? pxNormalize(String(ls.firstName || String(ls.name || '').trim().split(/\s+/)[0] || '')) : '';
+      // v26: si esta compra le sumó chances, primero el festejo "¡SUBISTE DE NIVEL!" (2 s), un giro de carta (0,5 s) y después el gracias.
+      const upCh = ls ? Number(ls.earnedChances || 0) : 0;
+      const fest = upCh > 0 && config.animOn !== false;
+      const FE = fest ? 2.0 : 0, FL = fest ? 0.5 : 0;
+      const cashEl = document.getElementById('pxThanksCash');
+      if (cashEl && FE) cashEl.style.opacity = '0';
       custThanksPlayer = new PixelPlayer(document.getElementById('pxThanksCanvas'));
-      const coins = Array.from({ length: 16 }, () => ({ x: Math.random() * 154, y: -Math.random() * 90, v: 1 + Math.random() * 1.5, p: Math.floor(Math.random() * 4) }));
+      const off = document.createElement('canvas'); off.width = 160; off.height = 90; const go = off.getContext('2d');
+      const stars = Array.from({ length: 34 }, () => ({ x: Math.random() * 160, y: Math.random() * 90, v: 0.3 + Math.random() * 1.1 }));
       const t0 = performance.now();
-      custThanksPlayer.draw = function () {
-        const t = (performance.now() - t0) / 1000;
-        const g = this.ctx, P = pxDraw(g);
-        P(0, 0, 160, 90, '#0b0b24');
-        const dtc = Math.max(0, Math.min(0.5, t - (this.__lt || 0))) * 12; this.__lt = t;
-        coins.forEach(c => { c.y += c.v * dtc; if (c.y > 92) { c.y = -8; c.x = Math.random() * 154; } pxCoin(P, c.x, c.y, Math.floor(t * 8) + c.p); });
+      const drawStars = (P, dt) => stars.forEach(s2 => { s2.x -= s2.v * dt * 6; if (s2.x < 0) { s2.x = 160; s2.y = Math.random() * 90; } P(s2.x, s2.y, 1, 1, s2.v > 1 ? '#ffffff' : '#5a5a9a'); });
+      const festejo = (g, t, dt) => {
+        const P = pxDraw(g); P(0, 0, 160, 90, '#0b0b24'); drawStars(P, dt);
+        const col = Math.floor(t * 6) % 2 ? '#ffd23f' : '#ffffff';
+        pxText(g, '¡SUBISTE DE NIVEL!', 80, 10 - (1 - Math.min(1, t / 0.3)) * 14, col, 1, true, '#7a2a00');
+        const bx = 20, by = 30, bw = 120, bh = 10, fill = Math.min(1, Math.max(0, (t - 0.25) / 0.45));
+        P(bx - 1, by - 1, bw + 2, bh + 2, '#4ee6c0'); P(bx, by, bw, bh, '#06261f'); P(bx, by, bw * fill, bh, '#4ee6c0');
+        for (let i = 1; i < 12; i++) P(bx + i * 10, by, 1, bh, '#06261f');
+        if (fill >= 1 && Math.floor(t * 8) % 2) P(bx, by, bw, bh, '#b8fff0');
+        if (t > 0.75) { const up = Math.min(1, (t - 0.75) / 0.25); pxText(g, '+' + upCh + (upCh === 1 ? ' CHANCE' : ' CHANCES'), 80, 50 + (1 - up) * 8, Math.floor(t * 5) % 2 ? '#4ee6c0' : '#ffffff', 2, true, '#02130f'); }
+        if (t > 1.2 && ls.chancesNow != null) pxText(g, 'AHORA TENES ' + Number(ls.chancesNow || 0), 80, 74, '#ffffff', 1, true);
+      };
+      const gracias = (g, t, dt) => {
+        const P = pxDraw(g); P(0, 0, 160, 90, '#0b0b24'); drawStars(P, dt);
         const col = Math.floor(t * 4) % 2 ? '#ffd23f' : '#ffffff';
         const line1 = name ? '¡GRACIAS ' + name + '!' : '¡GRACIAS!';
         let k = 2; if (pxTextWidth(line1, 2) > 154) k = 1;
         if (k === 1 && pxTextWidth(line1, 1) > 156) pxText(g, '¡GRACIAS!', 80, 12, col, 2, true, '#7a2a00');
         else pxText(g, line1, 80, k === 2 ? 12 : 16, col, k, true, '#7a2a00');
         pxText(g, 'POR TU COMPRA', 80, 32, '#ffffff', 1, true);
-        // v25: el vuelto va aparte, grande y en letra clara (cuadro amarillo); acá solo puntos y canje, en líneas cortas.
+        // El vuelto va aparte, grande y en letra clara (cuadro amarillo); acá solo puntos y canje, en líneas cortas.
         let y = hasCash ? 38 : 48;
-        const fit = (txt, yy, color, sh) => { let kk = 1; if (pxTextWidth(txt, 1) > 156) txt = txt.slice(0, 25); pxText(g, txt, 80, yy, color, kk, true, sh); };
+        const fit = (txt, yy, color, sh) => { if (pxTextWidth(txt, 1) > 156) txt = txt.slice(0, 25); pxText(g, txt, 80, yy, color, 1, true, sh); };
         if (ls) {
           const up = Math.min(1, t / 1.2);
           if (Number(ls.earnedPoints || 0) > 0) { fit('+' + ls.earnedPoints + ' PTS', y + 10 - up * 10, '#4ee6c0'); y += 10; }
           if (canjePts > 0) { fit('CANJE -' + canjePts.toLocaleString('es-AR') + ' PTS', y, '#ff5d8f'); y += 10; }
           if (t > 1.2) fit('TOTAL ' + Number(ls.newBalance || 0).toLocaleString('es-AR') + ' PTS', y, '#ffffff');
         } else if (canjePts > 0) fit('CANJE -' + canjePts.toLocaleString('es-AR') + ' PTS', y, '#ff5d8f');
+      };
+      custThanksPlayer.draw = function () {
+        const t = (performance.now() - t0) / 1000;
+        const dt = Math.max(0, Math.min(0.5, t - (this.__lt || 0))); this.__lt = t;
+        const g = this.ctx; g.imageSmoothingEnabled = false;
+        let sx = 1;
+        if (t < FE) festejo(go, t, dt);
+        else if (t < FE + FL) { const p = (t - FE) / FL; sx = Math.abs(Math.cos(p * Math.PI)); if (p < 0.5) festejo(go, FE, dt); else gracias(go, 0, dt); }
+        else { gracias(go, t - FE - FL, dt); if (cashEl && cashEl.style.opacity === '0') cashEl.style.opacity = '1'; }
+        g.fillStyle = '#05051a'; g.fillRect(0, 0, 160, 90);
+        const w = Math.max(1, Math.round(160 * sx)), sh = Math.round((1 - sx) * 6);
+        g.drawImage(off, 0, 0, 160, 90, Math.round((160 - w) / 2), sh, w, 90 - sh * 2);
       };
       custThanksPlayer.spec = { fps: 12 };
       custThanksPlayer.still = config.animOn === false;
@@ -272,7 +297,7 @@
         if (custThanksPlayer) { custThanksPlayer.stop(); custThanksPlayer = null; }
         const promo = document.getElementById('custPromoStage'); if (promo) promo.style.display = 'flex';
         if (custPlayer) custPlayer.start();
-      }, hasCash ? 6000 : 5000);
+      }, (FE + FL) * 1000 + (hasCash ? 6000 : 5000));
     }
 
     /* ---------- Pantalla completa: si se sale, aviso grande para volver ---------- */
@@ -366,7 +391,6 @@
                 <button class="btn btn-red" type="button" style="margin-left:auto;" onclick="animDelete('${escAttr(r.id)}')">Borrar</button>
               </div>
               <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; align-items:center;">
-                <label class="anim-switch" style="margin:0;"><input type="checkbox" ${r.luces !== false ? 'checked' : ''} onchange="animSet('${escAttr(r.id)}','luces',this.checked ? true : false)"/> 💡 Luces</label>
                 <button class="btn" type="button" style="margin-left:auto;" onclick="animDownload('${escAttr(r.id)}')">⬇ Descargar</button>
                 <button class="btn" type="button" onclick="animVideo('${escAttr(r.id)}')">📱 Video para celu</button>
               </div>
@@ -400,7 +424,7 @@
       r[key] = val; r.upd = Date.now();
       saveData(ANIMS_KEY, pasoAnims);
       try { pushToCloud(); } catch (e) {}
-      if (key === 'on' || key === 'luces') renderAnimsAdmin();
+      if (key === 'on') renderAnimsAdmin();
     }
     function animDaysChange(id) {
       const box = document.querySelector(`.anim-days[data-days="${CSS.escape(id)}"]`);
@@ -480,8 +504,6 @@
       }).filter(Boolean);
       if (!capas.length) return null;
       const spec = { nombre: String(a.nombre || 'Animación').slice(0, 50), segundos: num(a.segundos, 3, 60, 8), fps: num(a.fps, 4, 15, 12), fondo: cleanColor(a.fondo) || '#0b0b24', capas };
-      if (a.luces === false) spec.luces = false;
-      if (Array.isArray(a.lucesColores)) { const lc = a.lucesColores.map(cleanColor).filter(Boolean).slice(0, 6); if (lc.length) spec.lucesColores = lc; }
       return spec;
     }
     function animsBytes() { return (pasoAnims || []).reduce((a, r) => a + String(r.data || '').length, 0); }

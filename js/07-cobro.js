@@ -535,7 +535,9 @@
           name: cust.name,
           firstName: cust.firstName || String(cust.name || '').trim().split(/\s+/)[0] || '',
           earnedPoints,
-          newBalance: cust.points
+          newBalance: cust.points,
+          earnedChances,
+          chancesNow: (typeof chancesFor === 'function') ? chancesFor(cust, localYM(now)) : Number(cust.chances || 0)
         };
       }
 

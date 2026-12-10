@@ -282,9 +282,9 @@
           <option value="cajera">Cajera/o</option><option value="socio">Socio</option><option value="dueno">Dueño</option>
         </select>
         <label style="display:block; font-size:0.8rem; color:#a1a1aa; margin-bottom:4px;">Código de entrada (6 a 12 números)</label>
-        <input class="input-ctrl" id="personAddCode" type="password" inputmode="numeric" autocomplete="off" style="margin-bottom:10px; letter-spacing:0.2em; text-align:center;"/>
+        <input class="input-ctrl paso-mask" id="personAddCode" type="text" inputmode="numeric" autocomplete="off" style="margin-bottom:10px; letter-spacing:0.2em; text-align:center;"/>
         <label style="display:block; font-size:0.8rem; color:#a1a1aa; margin-bottom:4px;">Repetilo</label>
-        <input class="input-ctrl" id="personAddCode2" type="password" inputmode="numeric" autocomplete="off" style="margin-bottom:6px; letter-spacing:0.2em; text-align:center;"/>
+        <input class="input-ctrl paso-mask" id="personAddCode2" type="text" inputmode="numeric" autocomplete="off" style="margin-bottom:6px; letter-spacing:0.2em; text-align:center;"/>
         <label style="display:flex; gap:8px; align-items:center; font-size:0.84rem; margin:6px 0 10px;"><input type="checkbox" id="personAddTemp" checked/> Que lo cambie la primera vez que entra</label>
         <div id="personAddErr" style="color:#f87171; font-size:0.82rem; min-height:18px; margin-bottom:6px;"></div>
         <button class="btn btn-green btn-lg" type="button" style="width:100%;" onclick="peopleAddSave()">Guardar</button>`, 420);

@@ -206,7 +206,7 @@
         lab.textContent = f.label;
         lab.style.cssText = 'display:block; text-align:left; font-size:0.78rem; color:#a1a1aa; margin-bottom:4px;';
         const inp = document.createElement('input');
-        inp.type = 'password';
+        inp.type = 'text'; inp.classList.add('paso-mask'); inp.setAttribute('data-lpignore', 'true');
         inp.autocomplete = 'off';
         inp.className = 'input-ctrl';
         if (f.inputmode) inp.setAttribute('inputmode', f.inputmode);

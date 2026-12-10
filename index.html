@@ -219,7 +219,7 @@
 <p style="font-size:0.86rem; color:#a1a1aa; margin-bottom:16px;">
           Ingresá tu PIN de administrador para ver ventas en vivo, alertas de stock y rotación desde el taller.
         </p>
-<input autocomplete="off" class="input-ctrl" id="mobPinInput" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key==='Enter') verifyMobilePin()" placeholder="PIN" style="text-align:center; font-size:1.35rem; letter-spacing:0.3em; margin-bottom:14px;" type="password"/>
+<input autocomplete="off" class="input-ctrl paso-mask" id="mobPinInput" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key==='Enter') verifyMobilePin()" placeholder="PIN" style="text-align:center; font-size:1.35rem; letter-spacing:0.3em; margin-bottom:14px;" type="text"/>
 <button class="btn btn-white btn-lg" onclick="verifyMobilePin()" style="width:100%;">
           Entrar al Panel
         </button>
@@ -348,7 +348,7 @@
 </div>
 <div class="form-group">
 <label>Contraseña (no se guarda)</label>
-<input autocomplete="new-password" class="input-ctrl" id="mobFirebasePasswordInput" placeholder="Contraseña" type="password"/>
+<input autocomplete="off" class="input-ctrl paso-mask" id="mobFirebasePasswordInput" placeholder="Contraseña" type="text"/>
 </div>
 <p id="mobFbAuthStatus" style="font-size:0.78rem; color:#fbbf24; margin-bottom:10px;"></p>
 <button class="btn btn-green" onclick="saveCloudFromMobile()" style="width:100%;">Guardar y Sincronizar</button>
@@ -364,7 +364,7 @@
 <p style="font-size:0.78rem; color:#a1a1aa; margin-bottom:10px; line-height:1.5;">El token se guarda solo en este celular. Si te olvidás el PIN, Telegram te manda un código para crear uno nuevo.</p>
 <div class="form-group">
 <label>Token del bot</label>
-<input autocomplete="off" class="input-ctrl" id="mobTgTokenInput" placeholder="Pegalo acá (queda guardado, no se muestra)" type="password"/>
+<input autocomplete="off" class="input-ctrl paso-mask" id="mobTgTokenInput" placeholder="Pegalo acá (queda guardado, no se muestra)" type="text"/>
 </div>
 <div class="form-group">
 <label>Tu Chat ID</label>
@@ -649,7 +649,7 @@
 <p style="color:#a1a1aa; font-size:0.9rem; margin-bottom:14px;">
         Ingresá el código PIN de administrador para ver stock, precios y ventas del día.
       </p>
-<input autocomplete="off" class="input-ctrl" id="pinInput" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key==='Enter') verifyPin()" placeholder="PIN" style="text-align:center; font-size:1.4rem; letter-spacing:0.3em; margin-bottom:14px;" type="password"/>
+<input autocomplete="off" class="input-ctrl paso-mask" id="pinInput" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key==='Enter') verifyPin()" placeholder="PIN" style="text-align:center; font-size:1.4rem; letter-spacing:0.3em; margin-bottom:14px;" type="text"/>
 <button class="btn btn-white btn-lg" onclick="verifyPin()" style="width:100%;">
         Ingresar
       </button>
@@ -1006,7 +1006,7 @@
 <p style="font-size:.82rem; color:#fcd34d; margin-bottom:12px;">El reinicio también limpia los registros correspondientes en Firebase para que el celular y la PC compartan la base limpia. El stock actual de cada producto se mantiene tal como está al momento del reinicio.</p>
 <button class="btn btn-green" onclick="downloadFullBackup()" style="margin-bottom:14px;">📥 1. Descargar copia de seguridad completa</button>
 <div style="border-top:1px solid #7f1d1d; padding-top:14px;">
-<div class="form-group"><label>PIN de administrador</label><input autocomplete="off" class="input-ctrl" id="resetAdminPin" placeholder="Volvé a ingresar tu PIN" type="password"/></div>
+<div class="form-group"><label>PIN de administrador</label><input autocomplete="off" class="input-ctrl paso-mask" id="resetAdminPin" placeholder="Volvé a ingresar tu PIN" type="text"/></div>
 <div class="form-group"><label>Escribí REINICIAR para confirmar</label><input autocomplete="off" class="input-ctrl" id="resetConfirmWord" placeholder="REINICIAR" type="text"/></div>
 <div style="height:10px;"></div>
 <button class="btn btn-red" onclick="executeBusinessDataReset()">🗑️ 2. Reiniciar datos de prueba</button>
@@ -1058,7 +1058,7 @@
 </div>
 <div style="background:#14120c; border:1px solid rgba(245,158,11,0.45); padding:14px 16px; border-radius:12px;">
 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; flex-wrap:wrap;">
-<strong style="font-size:0.95rem; color:#fbbf24;">🏆 Ranking del Mes · Más Puntos Sumados</strong>
+<strong style="font-size:0.95rem; color:#fbbf24;">🏆 Ranking del Mes · Más compras en plata</strong>
 <div style="display:inline-flex; gap:5px; align-items:center; flex-wrap:wrap;">
 <input id="custMonthPicker" type="hidden" value=""/>
 <button class="btn btn-white" id="btnRankCurrentMonth" onclick="selectRankingMonthMode('current')" style="padding:4px 9px; font-size:0.76rem;" type="button">Mes Actual</button>
@@ -1274,7 +1274,7 @@
 </div>
 <div class="form-group">
 <label>Contraseña (solo se usa para iniciar sesión, no se guarda)</label>
-<input autocomplete="new-password" class="input-ctrl" id="firebasePasswordInput" placeholder="Contraseña de esa cuenta" type="password"/>
+<input autocomplete="off" class="input-ctrl paso-mask" id="firebasePasswordInput" placeholder="Contraseña de esa cuenta" type="text"/>
 </div>
 <p id="fbAuthStatus" style="font-size:0.8rem; color:#fbbf24; margin-bottom:12px;"></p>
 <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -1303,7 +1303,7 @@
             </p>
 <div class="form-group">
 <label>Token del Bot de Telegram (@BotFather)</label>
-<input class="input-ctrl" autocomplete="off" id="tgBotTokenInput" placeholder="Ej: 7123456789:AAH..." type="password"/>
+<input class="input-ctrl paso-mask" autocomplete="off" id="tgBotTokenInput" placeholder="Ej: 7123456789:AAH..." type="text"/>
 </div>
 <div class="form-group">
 <label>Tu Chat ID de Telegram (@userinfobot)</label>
@@ -1720,7 +1720,7 @@
           Ingresá el código de acceso para usar la caja o el panel.
         </p>
 </div>
-<input autocomplete="off" class="input-ctrl" id="entryCodeInput" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key==='Enter'){ event.preventDefault(); verifyEntryAccessCode(); }" placeholder="Código de acceso" style="text-align:center; font-size:1.35rem; letter-spacing:0.28em; margin-bottom:12px;" type="password"/>
+<input autocomplete="off" class="input-ctrl paso-mask" id="entryCodeInput" inputmode="numeric" pattern="[0-9]*" onkeydown="if(event.key==='Enter'){ event.preventDefault(); verifyEntryAccessCode(); }" placeholder="Código de acceso" style="text-align:center; font-size:1.35rem; letter-spacing:0.28em; margin-bottom:12px;" type="text"/>
 <button class="btn btn-white btn-lg" onclick="verifyEntryAccessCode()" style="width:100%;" type="button">
         🔓 Entrar
       </button>
@@ -1775,6 +1775,7 @@
   <script src="js/30-resumen-negocio.js"></script>
 <script src="js/31-v24-compra.js"></script>
 <script src="js/32-v25-admin.js"></script>
+<script src="js/33-v26-caja.js"></script>
 
 <script>
 if ("serviceWorker" in navigator) {

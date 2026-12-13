@@ -171,7 +171,7 @@
       const csv = '﻿codigo;nombre;proveedor;categoria;precio;costo;stock;minimo\n7790895000997;Coca-Cola 2,25 L;Coca-Cola;Gaseosas;3500;2300;24;6\n7792798007387;Quilmes Clásica 1 L;Quilmes;Cervezas;2800;1900;36;12\n';
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-      a.download = 'Planilla_productos_Paso.csv';
+      a.download = `Planilla_productos_Paso_${fileStamp()}.csv`;
       a.click();
     }
     function loaderReadFile(ev) {

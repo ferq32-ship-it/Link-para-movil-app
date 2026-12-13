@@ -500,8 +500,13 @@
       if (cust) {
         earnedPoints = calculateEarnedPoints(total);
         const chanceStep = Number(config.chanceStepPesos || 0);
-        const earnedChances = chanceStep > 0 ? Math.floor(Number(total || 0) / chanceStep) : 0;
         rolloverCustomerChances(cust, localYM(now));
+        // v28: las chances se acumulan entre compras dentro del período del sorteo ($9.000 + $3.000 = 1 chance
+        // y quedan $2.000 a cuenta). Al cambiar de período lo acumulado vuelve a cero.
+        const chanceCarryBefore = chanceCarryOf(cust, now);
+        const chanceSum = chanceCarryBefore + Math.max(0, Number(total || 0));
+        const earnedChances = chanceStep > 0 ? Math.floor(chanceSum / chanceStep) : 0;
+        if (chanceStep > 0) cust.chanceAcc = { ym: clubCurYm(now), amt: Math.round(chanceSum - earnedChances * chanceStep) };
         cust.points = Number(cust.points || 0) + earnedPoints;
         cust.chances = Number(cust.chances || 0) + earnedChances;
         cust.visits = Number(cust.visits || 0) + 1;

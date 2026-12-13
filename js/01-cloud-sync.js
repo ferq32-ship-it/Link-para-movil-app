@@ -419,7 +419,9 @@
           });
           collected[name] = ids;
         });
-        if (shiftCutoffId > syncState.cutoffSeen) batch['meta/shiftCutoffId'] = shiftCutoffId;
+        // v28: el corte del turno se sube si la nube tiene uno más viejo (se anota el valor que se manda).
+        const cutoffSending = shiftCutoffId > syncState.cutoffSeen ? shiftCutoffId : 0;
+        if (cutoffSending) batch['meta/shiftCutoffId'] = cutoffSending;
         Object.keys(badKeys).forEach(k => { delete batch[k]; });
         const keys = Object.keys(batch);
         if (keys.length) {
@@ -435,7 +437,7 @@
         }
         MUTABLE_NAMES.forEach(name => { syncState.snap[name] = newSnap[name]; });
         APPEND_NAMES.forEach(name => { collected[name].forEach(id => sentSets[name].add(id)); });
-        syncState.cutoffSeen = Math.max(syncState.cutoffSeen, shiftCutoffId);
+        if (cutoffSending) syncState.cutoffSeen = Math.max(syncState.cutoffSeen, cutoffSending);
         persistSyncState();
         if (heldMovements) pushQueued = true;   // quedan descuentos por aplicar: otra vuelta enseguida
         updateSyncBadges('online', '☁️ Nube Conectada');
@@ -692,13 +694,22 @@
           wipeLocalTransactional();
           syncState.resetSeen = meta.resetAt;
         }
-        if (meta.shiftCutoffId) {
-          shiftCutoffId = Math.max(Number(shiftCutoffId || 0), Number(meta.shiftCutoffId || 0));
-          localStorage.setItem(SHIFT_CUTOFF_KEY, String(shiftCutoffId));
-          syncState.cutoffSeen = Math.max(syncState.cutoffSeen, shiftCutoffId);
+        // v28: un solo turno para todos los equipos. "Visto" = lo que la nube tiene de verdad: si este
+        // equipo cerró un turno y la nube todavía tiene el corte viejo, se vuelve a subir (antes, una bajada
+        // entre el cierre y la subida hacía creer que ya estaba subido y el otro equipo no se enteraba).
+        {
+          const cloudCut = Number(meta.shiftCutoffId || 0);
+          if (cloudCut > Number(shiftCutoffId || 0)) { shiftCutoffId = cloudCut; localStorage.setItem(SHIFT_CUTOFF_KEY, String(shiftCutoffId)); }
+          syncState.cutoffSeen = cloudCut;
+          if (Number(shiftCutoffId || 0) > cloudCut) setTimeout(() => { try { pushToCloud(); } catch (e) {} }, 0);
         }
         if (forceShowToast || changedMeta || firstLoad) syncDailyFromCloud(forceShowToast, meta.resetAt);
-        if (!forceShowToast && !changedMeta && !firstLoad) { cloudPullOkAt = Date.now(); return; }
+        if (!forceShowToast && !changedMeta && !firstLoad) {
+          cloudPullOkAt = Date.now();
+          // v28: nada nuevo en la nube = los datos de acá están al día: es el momento seguro para el cambio de mes.
+          try { rolloverFromPull = true; rolloverAllChances(); } catch (e) {} finally { rolloverFromPull = false; }
+          return;
+        }
 
         const names = [...MUTABLE_NAMES, ...APPEND_NAMES];
         const results = await Promise.all(names.map(async name => {
@@ -722,6 +733,8 @@
           if (data === null && name === 'anims') return;   // v25: sin cambios en las animaciones, no se bajaron
           if (MUTABLE_NAMES.includes(name)) applyMutable(name, data, ctx); else applyAppend(name, data, ctx);
         });
+        // v28: doble seguro: el turno actual arranca después del cierre más nuevo que tenga este equipo.
+        if (ctx.changed.sales) { try { adoptCutoffFromCloses(); } catch (e) {} }
         if (results.some(([n, d]) => n === 'anims' && d !== null)) { syncState.animsSeen = Number(meta.animsAt || 0); syncState.animsFetchAt = Date.now(); }
         if (cloudWins) pruneUnchangedDefaults(Object.fromEntries(results), ctx);
         if (ctx.changed.redemptions) redemptions = redemptions.sort((a, b) => Number(b.id || 0) - Number(a.id || 0)).slice(0, 500);
@@ -741,6 +754,8 @@
         syncFoldersFromProducts();
         refreshAllActiveViews();
         renderShiftCashOutList();
+        // v28: el cambio de mes de los socios, recién con los datos al día.
+        try { rolloverFromPull = true; rolloverAllChances(); } catch (e) {} finally { rolloverFromPull = false; }
         if (forceShowToast) showToast('✓ Sincronizado a las ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) + (ctx.changed.sales || ctx.changed.products || ctx.changed.customers ? ' · llegaron datos nuevos' : ' · sin novedades'));
       } catch (e) {
         updateSyncBadges('offline', '⚠️ Sin conexión (Local OK)');

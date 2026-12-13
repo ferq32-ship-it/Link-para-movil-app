@@ -27,8 +27,35 @@
       return String(str == null ? '' : str).toUpperCase().replace(/Ñ/g, '\u0001').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\u0001/g, 'Ñ');
     }
     function pxTextWidth(str, k) { k = k || 1; const s = pxNormalize(str); return s.length ? s.length * 6 * k - k : 0; }
+    // v28: con "detalle fino" el lienzo tiene el doble de cuadraditos (320×180) y se dibuja en escala 2:
+    // las coordenadas siguen siendo las de 160×90 y se redondean a los cuadraditos finos.
     function pxDraw(ctx) {
-      return function (x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+      const S = ctx.__pxScale || 1;
+      if (S === 1) return function (x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
+      return function (x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x * S) / S, Math.round(y * S) / S, w, h); };
+    }
+    function pxSpecDetail(spec) {
+      if (!spec) return 1;
+      if (Number(spec.detalle) === 2) return 2;
+      return (Array.isArray(spec.capas) ? spec.capas : []).some(L => L && L.tipo === 'dibujo' && Number(L.detalle) === 2) ? 2 : 1;
+    }
+    // v28: cada cuadro de un dibujo se pinta una sola vez en un lienzo aparte y después solo se copia
+    // (mucho más liviano en una PC chica; se ve igual).
+    function pxSpriteFor(st, rows, pal, k, det, S, idx) {
+      const cache = st.sprites || (st.sprites = {});
+      const key = idx + ':' + k + ':' + det + ':' + S;
+      if (cache[key]) return cache[key];
+      let cols = 0; for (const r of rows) cols = Math.max(cols, String(r).length);
+      const cell = (k / det) * S;   // tamaño del cuadradito en píxeles reales
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(cols * cell)); cv.height = Math.max(1, Math.round(rows.length * cell));
+      const g = cv.getContext('2d');
+      for (let r = 0; r < rows.length; r++) {
+        const line = String(rows[r]);
+        for (let c = 0; c < line.length; c++) { const ch = line[c]; if (ch !== ' ' && pal[ch]) { g.fillStyle = pal[ch]; g.fillRect(Math.round(c * cell), Math.round(r * cell), Math.round((c + 1) * cell) - Math.round(c * cell), Math.round((r + 1) * cell) - Math.round(r * cell)); } }
+      }
+      cache[key] = { cv, w: cols * k / det, h: rows.length * k / det };
+      return cache[key];
     }
     function pxText(ctx, str, x, y, color, k, center, shadow) {
       k = Math.max(1, Math.round(k || 1));
@@ -190,17 +217,19 @@
           const rows = frames[Math.floor(tl / Number(L.cadaCuadro || 0.2)) % frames.length] || [];
           const pal = L.paleta || {};
           const k = Math.max(1, Math.min(6, Math.round(Number(L.escala || 1))));
+          const S = ctx.__pxScale || 1;
+          const det = Number(L.detalle) === 2 && S >= 2 ? 2 : 1;   // v28: "detalle": 2 = cuadraditos finos (menos pixelado)
           let x = Number(L.x || 0), y = Number(L.y || 0);
           if (L.rebote) y -= Math.abs(Math.sin(tl * Number(L.rebote.velocidad || 3) + Number(L.rebote.fase || 0))) * Number(L.rebote.alto || 8);
           if (L.mover) {
-            const w = (rows[0] || '').length * k;
+            const w = (rows[0] || '').length * k / det;
             x += Number(L.mover.vx || 0) * tl; y += Number(L.mover.vy || 0) * tl;
             if (L.mover.vuelta !== false) { const span = PX_W + w; x = ((x + w) % span + span) % span - w; }
           }
-          for (let r = 0; r < rows.length; r++) {
-            const line = String(rows[r]);
-            for (let c = 0; c < line.length; c++) { const ch = line[c]; if (ch !== ' ' && pal[ch]) P(x + c * k, y + r * k, k, k, pal[ch]); }
-          }
+          const fi = frames.indexOf(rows);
+          const sp = pxSpriteFor(st, rows, pal, k, det, S, fi < 0 ? 0 : fi);
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(sp.cv, Math.round(x * S) / S, Math.round(y * S) / S, sp.w, sp.h);
           break;
         }
         case 'ticket': {
@@ -298,6 +327,18 @@
     }
     PixelPlayer.prototype.setSpec = function (spec, opts = {}) {
       this.spec = spec || null;
+      // v28: si la animación trae figuras con detalle fino, el lienzo pasa a 320×180 (se ve del mismo tamaño).
+      const S = pxSpecDetail(spec);
+      const cv = this.canvas;
+      if (cv && cv.width % PX_W === 0 && cv.height % PX_H === 0 && cv.width / PX_W !== S) {
+        if (S > 1 && !cv.style.width) {
+          try { if (getComputedStyle(cv).width === cv.width + 'px') { cv.style.width = cv.width + 'px'; cv.dataset.pxAutoW = '1'; } } catch (e) {}
+        }
+        cv.width = PX_W * S; cv.height = PX_H * S;
+        if (S === 1 && cv.dataset.pxAutoW) { cv.style.width = ''; delete cv.dataset.pxAutoW; }
+      }
+      this.ctx = cv ? cv.getContext('2d') : this.ctx;
+      if (this.ctx) { this.ctx.setTransform(S, 0, 0, S, 0, 0); this.ctx.__pxScale = S; this.ctx.imageSmoothingEnabled = false; }
       const rnd = pxRand(Date.now() & 0xffff);
       this.state = (spec && Array.isArray(spec.capas) ? spec.capas : []).map(L => pxInitLayer(L, rnd));
       this.t0 = performance.now(); this.frame = 0;
@@ -317,10 +358,17 @@
       const loop = (now) => {
         this.raf = requestAnimationFrame(loop);
         if (this.still || document.hidden) return;
-        const fps = Math.max(4, Math.min(15, Number((this.spec && this.spec.fps) || 12)));
+        let fps = Math.max(4, Math.min(15, Number((this.spec && this.spec.fps) || 12)));
+        // v28: modo liviano automático: si la PC no da abasto, menos cuadros por segundo (la caja nunca se frena).
+        if (this.lite) fps = Math.min(fps, this.lite);
         if (now - this.last < 1000 / fps - 2) return;
         this.last = now;
+        const d0 = performance.now();
         this.draw((now - this.t0) / 1000);
+        const d = performance.now() - d0;
+        this.ema = this.ema == null ? d : this.ema * 0.9 + d * 0.1;
+        if (this.ema > 45) this.lite = 4; else if (this.ema > 22 && !this.lite) this.lite = 8;
+        window.__pxLastFrameMs = this.ema;
       };
       this.raf = requestAnimationFrame(loop);
     };

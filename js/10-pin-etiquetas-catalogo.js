@@ -319,7 +319,7 @@
       const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const aCsv = document.createElement('a'); aCsv.href = url;
-      aCsv.download = `Catalogo_WhatsApp_Paso_${localDateStamp()}.csv`;
+      aCsv.download = `Catalogo_WhatsApp_Paso_${fileStamp()}.csv`;
       document.body.appendChild(aCsv); aCsv.click(); document.body.removeChild(aCsv);
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast(`✓ Exportados ${list.length} productos en CSV`);

@@ -10,6 +10,11 @@
       const x = d ? new Date(d) : new Date();
       return localYM(x) + '-' + String(x.getDate()).padStart(2, '0');
     }
+    // v28: fecha y hora para los nombres de archivo (AAAA-MM-DD_HH-MM): cada archivo con su nombre, ordenados solos.
+    function fileStamp(d) {
+      const x = d ? new Date(d) : new Date();
+      return localDateStamp(x) + '_' + String(x.getHours()).padStart(2, '0') + '-' + String(x.getMinutes()).padStart(2, '0');
+    }
     // Escapa texto para insertarlo en innerHTML o en atributos con comillas.
     function escapeHtml(v) {
       return String(v == null ? '' : v)
@@ -291,6 +296,19 @@
     const SHIFT_CUTOFF_KEY = 'paso_pos_shift_cutoff_v1';
     let sales = loadData(KEYS.SALES, []);
     let shiftCutoffId = Number(localStorage.getItem(SHIFT_CUTOFF_KEY) || 0);
+    // v28: el turno actual arranca siempre después del cierre de turno más nuevo que tenga el equipo
+    // (lo haya hecho la caja, Admin o el celu).
+    function adoptCutoffFromCloses() {
+      let max = 0;
+      for (const s of sales) if (s && s.entryType === 'SHIFT_CLOSE' && Number(s.id || 0) > max) max = Number(s.id || 0);
+      if (max > Number(shiftCutoffId || 0)) {
+        shiftCutoffId = max;
+        try { localStorage.setItem(SHIFT_CUTOFF_KEY, String(max)); } catch (e) {}
+        return true;
+      }
+      return false;
+    }
+    try { adoptCutoffFromCloses(); } catch (e) {}
     let auditLogs = loadData(KEYS.AUDIT, []);
     let customers = loadData(KEYS.CUSTOMERS, []).map(c => ({
       ...c,

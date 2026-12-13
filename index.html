@@ -693,7 +693,7 @@
 <!-- v20: Productos y Stock pensado para el celular -->
 <div id="pmTop">
 <div class="pm-row"><input class="input-ctrl" id="pmSearch" placeholder="🔍 Buscar o escanear (nombre o código)" oninput="pmOnSearch()" onkeydown="if(event.key==='Enter') pmSearchEnter()" style="flex:1; min-width:0;"/><button class="btn btn-amber" onclick="pmScanToSearch()" title="Escanear con la cámara" type="button">📷</button></div>
-<div class="pm-row pm-main-btns"><button class="btn btn-white" onclick="pmOpenNew()" type="button">＋ Nuevo</button><button class="btn btn-amber" onclick="pmOpenPrices()" type="button">💲 Precios</button><button class="btn btn-green" onclick="pmOpenLoad()" type="button">📥 Cargar mercadería</button></div>
+<div class="pm-row pm-main-btns"><button class="btn btn-white" onclick="pmOpenNew()" type="button">＋ Nuevo</button><button class="btn btn-amber" onclick="pmOpenPrices()" type="button">💲 Precios</button><button class="btn btn-green" onclick="pmOpenLoad()" type="button">📥 Cargar mercadería</button><button class="btn" onclick="printPriceList()" type="button">🖨️ Lista de precios</button></div><div id="priceListWarn"></div>
 <div id="pmFilters"></div>
 <div id="pmCards"></div>
 <details id="pmTools" style="margin-top:12px; background:#050505; border:1px solid #27272a; border-radius:12px; padding:10px 12px;">
@@ -1384,7 +1384,7 @@
             Descargá un respaldo completo con tus proveedores, carpetas, productos, clientes con puntos, premios, ventas y configuración.
           </p>
 <div style="display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
-<button class="btn btn-green" onclick="downloadFullBackup()">
+<button class="btn btn-green" onclick="downloadFullBackup('completa')">
               📥 Descargar Copia de Seguridad (.json)
             </button>
 <label class="btn" style="cursor:pointer;">
@@ -1392,20 +1392,13 @@
               <input accept=".json,application/json" onchange="restoreFullBackup(event)" style="display:none;" type="file"/>
 </label>
 </div>
-<div style="border-top:1px solid #27272a; padding-top:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-<div>
-<strong style="font-size:0.9rem; color:#38bdf8;">🗂️ Archivo Vinculado en tu Computadora</strong>
-<div id="linkedDiskFileLabel" style="font-size:0.78rem; color:#a1a1aa; margin-top:2px;">
-                Sin archivo vinculado en disco (opcional para guardar en una carpeta propia)
-              </div>
-</div>
+<div id="backupFolderBox" style="border-top:1px solid #27272a; padding-top:12px;">
+<strong style="font-size:0.9rem; color:#38bdf8;">📁 Carpeta para las copias automáticas</strong>
+<div class="pm-sub" style="margin-top:2px;">Elegí una carpeta de esta compu (por ejemplo una de Google Drive) y en cada cierre de turno la copia se guarda ahí sola, con fecha y hora. La de Descargas sigue igual.</div>
+<div id="backupFolderStatus" style="font-size:0.82rem; margin:8px 0;"></div>
 <div style="display:flex; gap:8px; flex-wrap:wrap;">
-<button class="btn btn-mp" onclick="linkDiskBackupFile()" style="padding:7px 12px; font-size:0.82rem;" type="button">
-                🔗 Vincular Archivo en PC
-              </button>
-<button class="btn btn-green" id="btnSaveLinkedDiskNow" onclick="saveToLinkedDiskFile(true)" style="padding:7px 12px; font-size:0.82rem;" type="button">
-                💾 Guardar en Archivo Vinculado
-              </button>
+<button class="btn btn-mp" onclick="pickBackupFolder()" style="padding:7px 12px; font-size:0.82rem;" type="button">📁 Elegir carpeta</button>
+<button class="btn btn-green" onclick="saveBackupToFolder(true)" style="padding:7px 12px; font-size:0.82rem;" type="button">💾 Guardar copia ahora</button>
 </div>
 </div>
 </div>

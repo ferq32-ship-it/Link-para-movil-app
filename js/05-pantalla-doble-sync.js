@@ -22,7 +22,7 @@
           points: cust.points,
           chances: (typeof chancesFor === 'function') ? chancesFor(cust, localYM(new Date())) : Number(cust.chances || 0),
           earnedNow,
-          chanceNeed: chanceNeedFor(getCartTotal()),
+          chanceNeed: chanceNeedFor(getCartTotal(), cust),
           ...((typeof canjesForScreen === 'function') ? canjesForScreen(cust) : {})
         } : null,
         extra,

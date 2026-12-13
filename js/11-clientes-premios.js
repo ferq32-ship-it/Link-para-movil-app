@@ -422,7 +422,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Sorteo_Paso_9x16_${localDateStamp()}.${ext}`;
+      a.download = `Sorteo_Paso_9x16_${fileStamp()}.${ext}`;
       document.body.appendChild(a);
       a.click();
       setTimeout(() => {

@@ -534,9 +534,16 @@
           const ym = localYM(orig.isoDate);
           // Las chances se descuentan del mes de la venta (si ya pasó el cambio de mes, de las del mes anterior).
           if (step > 0) {
-            const lost = Math.floor(Number(orig.total || 0) / step);
+            let lost = Math.floor(Number(orig.total || 0) / step);
             rolloverCustomerChances(c);
             const cym = (typeof clubEffYm === 'function') ? clubEffYm(ym) : ym;   // v27: diciembre cuenta como el sorteo de enero
+            // v28: venta del período actual: se descuenta de lo acumulado y, si no alcanza, de las chances.
+            if (c.chancesYM === cym && typeof chanceCarryOf === 'function') {
+              let acc = chanceCarryOf(c) - Number(orig.total || 0);
+              lost = 0;
+              while (acc < 0) { acc += step; lost++; }
+              c.chanceAcc = { ym: cym, amt: Math.round(acc) };
+            }
             if (c.chancesPrev && c.chancesPrev.ym === cym && c.chancesYM !== cym) c.chancesPrev.n = Math.max(0, Number(c.chancesPrev.n || 0) - lost);
             else if (c.chancesYM === cym) c.chances = Math.max(0, Number(c.chances || 0) - lost);
           }

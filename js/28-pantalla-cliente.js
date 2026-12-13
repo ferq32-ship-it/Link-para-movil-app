@@ -471,7 +471,7 @@
     /* ---------- Subir un archivo (animación sola o paquete) ---------- */
     // Se aceptan SOLO datos: se revisa todo y se descarta lo que no está en el formato.
     const ANIM_LAYER_TYPES = new Set(['rect', 'lineas', 'estrellas', 'confeti', 'monedas', 'burbujas', 'texto', 'dibujo', 'ticket', 'barra', 'brillo']);
-    const ANIM_MAX_FRAMES = 120, ANIM_MAX_TOTAL = 1024 * 1024;
+    const ANIM_MAX_FRAMES = 120, ANIM_MAX_TOTAL = 2 * 1024 * 1024;   // v28: 2 MB (la memoria chica ya no guarda las ventas)
     let animCleanWarn = [];
     function cleanColor(c) { return typeof c === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(c.trim()) ? c.trim() : null; }
     function cleanAnimSpec(a) {
@@ -493,7 +493,10 @@
         if (L.rebote && typeof L.rebote === 'object') out.rebote = { alto: num(L.rebote.alto, 0, 90, 8), velocidad: num(L.rebote.velocidad, 0, 20, 3), fase: num(L.rebote.fase, -10, 10, 0) };
         if (L.mover && typeof L.mover === 'object') out.mover = { vx: num(L.mover.vx, -200, 200, 0), vy: num(L.mover.vy, -200, 200, 0), vuelta: L.mover.vuelta !== false };
         if (L.subir && typeof L.subir === 'object') out.subir = { px: num(L.subir.px, 0, 90, 12), segundos: num(L.subir.segundos, 0.1, 30, 1) };
-        const rowsOk = (rows) => Array.isArray(rows) ? rows.slice(0, 90).map(r => String(r).slice(0, 160)) : null;
+        // v28: "detalle": 2 = cuadraditos finos (menos pixelado): el dibujo puede tener el doble de filas y columnas.
+        if (L.tipo === 'dibujo' && Number(L.detalle) === 2) out.detalle = 2;
+        const dk = out.detalle === 2 ? 2 : 1;
+        const rowsOk = (rows) => Array.isArray(rows) ? rows.slice(0, 90 * dk).map(r => String(r).slice(0, 160 * dk)) : null;
         if (L.filas) out.filas = rowsOk(L.filas);
         if (Array.isArray(L.cuadros)) {
           if (L.cuadros.length > ANIM_MAX_FRAMES) animCleanWarn.push(`un dibujo tiene ${L.cuadros.length} cuadros (se usan ${ANIM_MAX_FRAMES})`);
@@ -504,6 +507,7 @@
       }).filter(Boolean);
       if (!capas.length) return null;
       const spec = { nombre: String(a.nombre || 'Animación').slice(0, 50), segundos: num(a.segundos, 3, 60, 8), fps: num(a.fps, 4, 15, 12), fondo: cleanColor(a.fondo) || '#0b0b24', capas };
+      if (Number(a.detalle) === 2) spec.detalle = 2;
       return spec;
     }
     function animsBytes() { return (pasoAnims || []).reduce((a, r) => a + String(r.data || '').length, 0); }

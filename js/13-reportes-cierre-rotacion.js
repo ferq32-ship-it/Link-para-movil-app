@@ -551,7 +551,7 @@
       const csv = csvRows.map(row => row.map(v => `"${String(v).replace(/"/g,'""')}"`).join(';')).join('\r\n');
       const blob = new Blob(['\uFEFF'+csv], {type:'text/csv;charset=utf-8;'});
       const url = URL.createObjectURL(blob); const a = document.createElement('a');
-      a.href=url; a.download=`Reposicion_PASO_${localDateStamp()}.csv`;
+      a.href=url; a.download=`Reposicion_PASO_${fileStamp()}.csv`;
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
       showToast(`✓ Lista de reposición exportada (${rows.length} productos)`);
     }
@@ -686,7 +686,7 @@
       const a = document.createElement('a');
       a.style.display = 'none';
       a.href = url;
-      a.download = `Ventas_Paso_${activeSalesFilter || 'historial'}_${localDateStamp()}.csv`;
+      a.download = `Ventas_Paso_${activeSalesFilter || 'historial'}_${fileStamp()}.csv`;
       document.body.appendChild(a);
       a.click();
       setTimeout(() => {
@@ -730,7 +730,7 @@
       );
       if (!ok) return;
 
-      const stamp = localDateStamp();
+      const stamp = fileStamp();
 
       // 1) Download full JSON backup before trimming active sales
       const fullBackup = {
@@ -999,8 +999,9 @@
       openSecretSetup('pin', { forced: false });
     }
 
-    function downloadFullBackup() {
-      const backupObj = {
+    // v28: el contenido de la copia se arma aparte (lo usa también la copia a la carpeta).
+    function buildFullBackupObject() {
+      return {
         app: 'PasoPOS_v18',
         exportedAt: new Date().toISOString(),
         folders,
@@ -1023,12 +1024,15 @@
         dailyNames,
         config: configForBackup()
       };
+    }
+    function downloadFullBackup() {
+      const backupObj = buildFullBackupObject();
       const jsonStr = JSON.stringify(backupObj, null, 2);
       const blob = new Blob([jsonStr], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Copia_Seguridad_Paso_${localDateStamp()}.json`;
+      a.download = `Copia_Seguridad_Paso_${fileStamp()}.json`;
       a.click();
       showToast('✓ Copia de seguridad descargada');
     }

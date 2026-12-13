@@ -18,10 +18,10 @@
         '19-club-mes.js', '20-espera-y-ultimo.js', '21-seguridad.js', '22-productos-celu.js',
         '23-admin-menu.js', '24-control-dia-y-barra.js', '25-personas.js', '26-v23-arreglos.js',
         '27-pixel-motor.js', '28-pantalla-cliente.js', '29-clientes-y-canjes.js', '30-resumen-negocio.js',
-        '31-v24-compra.js', '32-v25-admin.js', '33-v26-caja.js', '34-v27-caja.js'
+        '31-v24-compra.js', '32-v25-admin.js', '33-v26-caja.js', '34-v27-caja.js', '35-v28-caja.js'
       ];
       const DB_NAME = 'paso_pos_db';
-      const DB_VERSION = 1;
+      const DB_VERSION = 2;   // v28: + 'files' (acceso a la carpeta de las copias)
       // Claves grandes: viven en IndexedDB. Todo lo demás (configuración, promos, animaciones,
       // pantalla del cliente, marcas chicas) sigue en la memoria de siempre.
       const BIG_KEYS = [
@@ -81,11 +81,30 @@
             const db = req.result;
             if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv');
             if (!db.objectStoreNames.contains('arch')) db.createObjectStore('arch');
+            if (!db.objectStoreNames.contains('files')) db.createObjectStore('files');
           };
           req.onsuccess = () => resolve(req.result);
           req.onerror = () => reject(req.error);
-          req.onblocked = () => reject(new Error('IndexedDB bloqueada'));
+          // v28: si otra pestaña vieja de la caja tiene la memoria abierta, se espera (no se cambia de memoria).
+          req.onblocked = () => { bootNotice('La caja se está actualizando. Si tenés otra pestaña de la caja abierta, cerrala.'); };
         });
+      }
+
+      // v28: aviso a pantalla completa (antes de que cargue la caja).
+      function bootNotice(msg, retry) {
+        try {
+          let el = document.getElementById('pasoBootNotice');
+          if (!el) {
+            el = document.createElement('div');
+            el.id = 'pasoBootNotice';
+            el.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#09090b;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;font:600 18px system-ui,sans-serif;visibility:visible;';
+            document.body.appendChild(el);
+          }
+          el.innerHTML = '<div style="max-width:520px;">' + msg + '</div>' + (retry ? '<button type="button" onclick="location.reload()" style="padding:12px 22px;border-radius:12px;border:0;background:#10b981;color:#000;font:700 16px system-ui;">Reintentar</button>' : '');
+          const h = document.getElementById('pasoBootHide'); if (h) h.remove();
+          document.body.style.visibility = 'visible';
+          Array.from(document.body.children).forEach(c => { if (c !== el && c.tagName !== 'SCRIPT') c.style.visibility = 'hidden'; });
+        } catch (e) {}
       }
 
       function readAll(db) {
@@ -137,6 +156,16 @@
 
       async function boot() {
         if (typeof pasoHomeOk === 'function' && !pasoHomeOk()) return;
+        // v28: la pantalla del cliente muestra lo que le manda la caja: no necesita (ni carga) las ventas,
+        // los socios ni el historial. Así ocupa mucha menos memoria en la compu.
+        let client = false;
+        try { client = new URLSearchParams(location.search).get('screen') === 'cliente'; } catch (e) {}
+        if (client) {
+          window.__pasoKV = new Map();
+          window.__pasoBoot.mode = 'cliente';
+          loadScripts();
+          return;
+        }
         if (!('indexedDB' in window) || !window.indexedDB) { fallback('sin IndexedDB'); return; }
         try {
           const db = await openDb();
@@ -146,10 +175,26 @@
           window.__pasoIDB = db;
           window.__pasoKV = map;
           window.__pasoBoot.mode = 'indexeddb';
+          try { localStorage.setItem('paso_pos_idb_v1', '1'); } catch (e) {}
+          try { const n = document.getElementById('pasoBootNotice'); if (n) { n.remove(); Array.from(document.body.children).forEach(c => { c.style.visibility = ''; }); } } catch (e) {}
           // Que Chrome no borre estos datos si le falta lugar en el disco.
           try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(v => { window.__pasoBoot.persisted = Boolean(v); }).catch(() => {}); } catch (e) {}
           loadScripts();
         } catch (e) {
+          // v28: si este equipo ya usaba la memoria grande, NO se pasa a la memoria vieja (estaría vacía):
+          // se avisa y se reintenta.
+          let used = false;
+          try {
+            used = localStorage.getItem('paso_pos_idb_v1') === '1' ||
+              // equipo que ya pasó sus datos en la v27: tiene configuración pero sus productos ya no están en la memoria vieja
+              (localStorage.getItem('paso_pos_config_v1') !== null && localStorage.getItem('paso_pos_products_v1') === null);
+          } catch (e2) {}
+          if (used) {
+            console.error('Paso: no se pudo abrir la memoria grande', e);
+            window.__pasoBoot.error = String(e && e.message || e);
+            bootNotice('La caja no pudo abrir su memoria.<br><br>Cerrá las otras pestañas de la caja y tocá Reintentar. Si sigue igual, cerrá Chrome y abrilo de nuevo.', true);
+            return;
+          }
           console.error('Paso: no se pudo abrir IndexedDB, se usa la memoria de siempre', e);
           fallback(e);
         }

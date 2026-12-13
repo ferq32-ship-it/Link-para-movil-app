@@ -13,11 +13,18 @@
 
     // Cuánto le falta a esta compra para sumar otra chance (0 = no mostrar el aviso).
     // Solo si falta poco: hasta el monto de "Mostrar aviso si faltan menos de $…" (por defecto $2.000).
-    function chanceNeedFor(total) {
+    // v28: lo acumulado de compras anteriores (dentro del período del sorteo) que todavía no llegó a una chance.
+    function chanceCarryOf(cust, when) {
+      if (!cust || !cust.chanceAcc) return 0;
+      const cur = (typeof clubCurYm === 'function') ? clubCurYm(when ? new Date(when) : new Date()) : localYM(new Date());
+      const ym = (typeof clubEffYm === 'function') ? clubEffYm(cust.chanceAcc.ym) : cust.chanceAcc.ym;
+      return ym === cur ? Math.max(0, Number(cust.chanceAcc.amt || 0)) : 0;
+    }
+    function chanceNeedFor(totalNow, cust) {
       const step = Number(config.chanceStepPesos || 0);
       const max = config.chanceHintMax === undefined ? 2000 : Number(config.chanceHintMax || 0);
-      const t = Number(total || 0);
-      if (step <= 0 || max <= 0 || t <= 0) return 0;
+      const t = Number(totalNow || 0) + chanceCarryOf(cust);   // v28: cuenta lo acumulado
+      if (step <= 0 || max <= 0 || Number(totalNow || 0) <= 0) return 0;
       const need = step - (t % step);
       return need > 0 && need <= max ? Math.ceil(need) : 0;
     }

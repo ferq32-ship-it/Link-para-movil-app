@@ -449,7 +449,12 @@
       c.chancesYM = ym;
       return true;
     }
+    // v28: con la nube, el cambio de mes de todos los socios se hace SOLO justo después de bajar los datos
+    // (al final de cada bajada). Antes lo hacía cualquier equipo a cualquier hora, y un celu que se abría
+    // con datos viejos podía pisar en la nube los puntos y chances de una venta hecha en la PC.
+    let rolloverFromPull = false;
     function rolloverAllChances() {
+      if ((config.firebaseUrl || '').trim() && !rolloverFromPull) return 0;
       const ym = localYM(new Date());
       let n = 0;
       customers.forEach(c => { if (rolloverCustomerChances(c, ym)) n++; });

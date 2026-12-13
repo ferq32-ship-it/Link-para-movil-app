@@ -299,6 +299,7 @@
 
     function checkEndOfDayBackupReminder() {
       if (eodReminderDismissed) return;
+      if (document.body.classList.contains('customer-mode')) return;   // v28: nunca en la pantalla del cliente
       const now = new Date();
       const hour = now.getHours();
       const todayStr = now.toLocaleDateString('es-AR');

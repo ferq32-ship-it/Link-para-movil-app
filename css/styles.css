@@ -1740,3 +1740,7 @@ body.pxv23 .px-thanks-cash { transition: opacity .25s; }
 .club-join-btns { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 .club-join-btns .btn { padding: 6px 10px; font-size: 0.82rem; }
 body.pxv23.v26 .px-mini { align-items: flex-start; }
+
+/* v28: en la pantalla del cliente no se ve NINGÚN aviso ni ventana de la caja (copia de seguridad,
+   avisos flotantes, memoria, nube, errores): solo la vista del cliente y el aviso de pantalla completa. */
+body.customer-mode > *:not(#customerView):not(#custFullscreenHint):not(#pxFsHint) { display: none !important; }

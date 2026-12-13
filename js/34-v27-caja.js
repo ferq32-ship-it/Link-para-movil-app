@@ -117,7 +117,7 @@
     // Guarda la compra que se está armando (es chiquita). Si hay otra pestaña de caja abierta con
     // su propia compra, cada una marca la suya con un "latido" para que la otra no se la lleve.
     function saveCartWip(closing) {
-      if (PASO_IS_CLIENT_SCREEN) return;
+      if (PASO_IS_CLIENT_SCREEN || window.__pasoBench) return;
       try {
         if (cart && cart.length) {
           if (!wipAt) wipAt = new Date().toISOString();

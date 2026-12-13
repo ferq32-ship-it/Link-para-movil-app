@@ -290,7 +290,7 @@
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-top:1px solid #27272a;">
                 <div style="min-width:0;">
                   <div style="font-weight:600; font-size:0.9rem;">${escapeHtml(r.name)}</div>
-                  <div style="font-size:0.72rem; color:#a1a1aa;">Stock ${r.stock} · vendió ${r.qty28} en ${result.historyDays} días · ~${r.perMonth}/mes</div>
+                  <div style="font-size:0.72rem; color:#a1a1aa;">Stock ${r.stock} · vendió ${r.qty28} en ${result.historyDays} días · ~${r.perMonth}/mes${typeof trendChipHtml === 'function' ? trendChipHtml(r.trend) : ''}</div>
                 </div>
                 <input class="input-ctrl mob-restock-qty" data-code="${escapeHtml(r.code)}" data-supplier="${escapeHtml(supplier)}" inputmode="numeric" min="0" type="number" value="${r.suggested}" style="width:78px; text-align:center; flex:none;"/>
               </div>`).join('')}

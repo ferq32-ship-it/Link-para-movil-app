@@ -1744,3 +1744,37 @@ body.pxv23.v26 .px-mini { align-items: flex-start; }
 /* v28: en la pantalla del cliente no se ve NINGÚN aviso ni ventana de la caja (copia de seguridad,
    avisos flotantes, memoria, nube, errores): solo la vista del cliente y el aviso de pantalla completa. */
 body.customer-mode > *:not(#customerView):not(#custFullscreenHint):not(#pxFsHint) { display: none !important; }
+
+/* ===== v29 ===== */
+/* Puntos de los canjes en una columna, alineados a la derecha */
+#custV23 .cv-rw > span:first-child { flex: 1; min-width: 0; }
+#custV23 #cvRewardsBody .cv-rw b { min-width: 96px; text-align: right; }
+/* No suman puntos */
+.v29-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.v29-chip { display: inline-flex; align-items: center; gap: 6px; background: #18181b; border: 1px solid #3f3f46; border-radius: 999px; padding: 4px 6px 4px 10px; font-size: 0.82rem; }
+.v29-chip button { background: transparent; border: none; color: #f87171; cursor: pointer; font-size: 0.9rem; padding: 0 4px; }
+.v29-np-sup { padding: 4px 0; border-top: 1px solid #1f1f23; }
+.v29-np-sup summary { cursor: pointer; font-size: 0.88rem; }
+.v29-np-sub { display: block; padding: 3px 0 3px 26px; font-size: 0.85rem; color: #d4d4d8; }
+/* Sugerencias (Pidieron y no hay, carpetas) */
+.v29-sugs { display: flex; flex-wrap: wrap; gap: 6px; }
+.v29-sug { font-size: 0.85rem; padding: 6px 10px; }
+.v29-ask { align-items: center; gap: 8px; }
+.v29-ask-l { display: flex; align-items: flex-start; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
+.v29-ask-n { font-weight: 800; white-space: nowrap; color: #fbbf24; }
+/* Tendencia */
+.v29-trend { font-weight: 800; white-space: nowrap; }
+.v29-trend.up { color: #34d399; }
+.v29-trend.down { color: #f87171; }
+/* Fotos de premios */
+.v29-ph { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; vertical-align: middle; }
+.v29-ph img { width: 34px; height: 34px; object-fit: cover; border-radius: 6px; border: 1px solid #3f3f46; }
+.v29-ph .btn { padding: 4px 8px; font-size: 0.78rem; }
+/* Versión nueva */
+#v29UpdBar { position: fixed; left: 12px; bottom: 12px; z-index: 99990; background: #0f172a; border: 1px solid #34d399; color: #e5e7eb; border-radius: 12px; padding: 8px 10px; font-size: 0.86rem; display: flex; align-items: center; gap: 10px; box-shadow: 0 6px 24px rgba(0,0,0,0.45); }
+body.customer-mode #v29UpdBar { display: none !important; }
+.v29-mob .bz-card { margin: 0 12px 12px; }
+/* Las tarjetas del resumen también en el celular y en las ventanas nuevas */
+.v29-mob .bz-card, #folderTidyModal .bz-card { background: #050505; border: 1px solid #27272a; border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+.v29-mob .bz-h { font-weight: 800; font-size: 1rem; margin-bottom: 8px; }
+.v29-mob .bz-top, #folderTidyModal .bz-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid #1f1f23; font-size: 0.9rem; }

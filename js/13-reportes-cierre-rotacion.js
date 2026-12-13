@@ -441,17 +441,20 @@
         const visitDays = getSupplierVisitDays(supplier);
         const perMonth = Math.round(avgDaily * 30);
         // Lo que se vende hasta la próxima visita del proveedor + 25% de margen, menos lo que ya hay.
-        const target = Math.ceil(avgDaily * visitDays * 1.25);
+        // v29: el pedido sigue la tendencia de la semana (tope ±30%).
+        const trend = (typeof restockTrend === 'function') ? restockTrend(String(p.code)) : null;
+        const target = Math.ceil(avgDaily * visitDays * 1.25 * (trend ? trend.factor : 1));
         const inTransit = pendingOrderQty(String(p.code));
         let suggested = Math.max(0, target - stock - inTransit);
         let basis = `Se venden ~${perMonth} por mes · visita cada ${visitDays} días${inTransit ? ' · ' + inTransit + ' en camino' : ''}`;
+        if (trend && trend.factor !== 1) basis += ' · ' + trend.why;
         if (qty28 === 0) {
           basis = `Sin ventas en ${historyDays} días`;
           suggested = 0;
         } else if (agg.daysWithData < 7) {
           basis = `Datos iniciales (${agg.daysWithData} días) · visita cada ${visitDays} días`;
         }
-        return { code:String(p.code || ''), name:p.name || 'Producto sin nombre', supplier, stock, minStock, qty28, avgDaily, perMonth, visitDays, suggested, basis, price:Number(p.price || 0) };
+        return { code:String(p.code || ''), name:p.name || 'Producto sin nombre', supplier, stock, minStock, qty28, avgDaily, perMonth, visitDays, suggested, basis, price:Number(p.price || 0), trend };
       }).filter(r => r.suggested > 0)
         .sort((a,b) => a.supplier.localeCompare(b.supplier,'es') || b.suggested-a.suggested);
       return { rows, validSales: agg.daysWithData, coverage: 7, historyDays, span };
@@ -481,7 +484,7 @@
           return `
           <section class="rs-card">
             <div class="rs-head"><h4>🏭 ${restockEscape(supplier)}</h4>${visitDaysSelectHtml(supplier)}</div>
-            ${items.map(r => `<div class="rs-row"><div class="rs-info"><b>${restockEscape(r.name)}</b><div class="pm-sub">hay ${r.stock} · vendió ${r.qty28} en ${result.historyDays} días</div></div>
+            ${items.map(r => `<div class="rs-row"><div class="rs-info"><b>${restockEscape(r.name)}</b><div class="pm-sub">hay ${r.stock} · vendió ${r.qty28} en ${result.historyDays} días${typeof trendChipHtml === 'function' ? trendChipHtml(r.trend) : ''}</div></div>
               <label class="rs-qty">PEDIR <input class="input-ctrl restock-qty-input" data-code="${restockEscape(r.code)}" type="number" min="0" step="1" inputmode="numeric" value="${r.suggested}" aria-label="Cantidad a pedir de ${restockEscape(r.name)}"></label></div>`).join('')}
             <div class="rs-btns">
               <button class="btn btn-green" type="button" onclick="sendRestockWhatsApp('${supJs}')">💬 Enviar pedido</button>
@@ -1066,7 +1069,7 @@
           window.__resetStamp = new Date().toISOString();
           const rr = await fbJson('PATCH', '', {
             sales: null, cashOutflows: null, auditLogs: null, stockMovements: null, customers: null, redemptions: null, orders: null, batches: null,
-            winners: null, notes: null,
+            winners: null, notes: null, asked: null,
             'meta/resetAt': window.__resetStamp, 'meta/shiftCutoffId': 0, 'meta/updatedAt': { '.sv': 'timestamp' }
           });
           if (!rr.ok) throw new Error('No se pudo guardar el reinicio en Firebase (HTTP ' + rr.status + ').');
@@ -1095,6 +1098,7 @@
         [KEYS.SALES, KEYS.CASHOUTS, KEYS.STOCK_MOVEMENTS, KEYS.DELETED_PRODUCTS,
           KEYS.AUDIT, KEYS.CUSTOMERS, KEYS.REDEMPTIONS].forEach(k => saveData(k, []));
         try { if (typeof salesArchiveClear === 'function') salesArchiveClear(); } catch (e) {}
+        try { if (typeof v29ResetExtras === 'function') v29ResetExtras(Boolean(endpoint)); } catch (e) {}
         localStorage.setItem(SHIFT_CUTOFF_KEY, '0');
         saveData(KEYS.PRODUCTS, products);
         saveData(KEYS.FOLDERS, folders);

@@ -616,6 +616,7 @@
       config.clubWinners = []; config.prizePlan = {}; saveData(KEYS.CONFIG, config);
       [KEYS.SALES, KEYS.CASHOUTS, KEYS.AUDIT, KEYS.STOCK_MOVEMENTS, KEYS.CUSTOMERS, KEYS.REDEMPTIONS].forEach(k => saveData(k, []));
       try { if (typeof salesArchiveClear === 'function') salesArchiveClear(); } catch (e) {}
+      try { if (typeof v29ResetExtras === 'function') v29ResetExtras(false); } catch (e) {}
       shiftCutoffId = 0; localStorage.setItem(SHIFT_CUTOFF_KEY, '0');
       try { clearLocalDaily(); } catch (e) {}
       resetSyncBookkeeping('');

@@ -141,13 +141,13 @@
       if (!redo && raffleWinnersOf(ymTarget).length) {
         winners = raffleWinnersForShow(ymTarget);
       } else {
-        const curYm = localYM(new Date());
-        if (!redo && ymTarget === curYm && !confirm('El sorteo de ' + formatMonthLabelEs(curYm) + ' se hace solo el día 1 del mes que viene.\n\nSi sorteás ahora, estos ganadores quedan como los oficiales del mes. ¿Sortear igual?')) return;
+        const curYm = clubCurYm();
+        if (!redo && ymTarget === curYm && !confirm('El sorteo de ' + clubMonthLabel(curYm) + ' se hace solo el ' + clubDrawLabel(curYm) + '.\n\nSi sorteás ahora, estos ganadores quedan como los oficiales del mes. ¿Sortear igual?')) return;
         const drawInfo = getRafflePoolForDraw();
         if (!drawInfo) return;
         const pool = drawInfo.pool;
         if (pool.length === 0) {
-          box.innerHTML = `<span style="color:#fca5a5;">⚠️ No hay socios con chances en ${escapeHtml(formatMonthLabelEs(drawInfo.ym))}.</span>`;
+          box.innerHTML = `<span style="color:#fca5a5;">⚠️ No hay socios con chances en ${escapeHtml(clubMonthLabel(drawInfo.ym))}.</span>`;
           return;
         }
         winners = drawRaffleWinners(pool);
@@ -234,7 +234,7 @@
         runSimpleSparksOverlay('raffleSparksCanvas', 3500);
         const ws = raffleWinnersOf(ymTarget);
         if (ws.length && !ws.some(w => w.delivered)) {
-          box.insertAdjacentHTML('beforeend', `<div style="margin-top:10px; font-size:0.78rem; color:#a1a1aa;">Sorteo de ${escapeHtml(formatMonthLabelEs(ymTarget))}. <button class="btn" type="button" style="padding:3px 9px; font-size:0.74rem;" onclick="runWeightedMonthlyRaffle(true)">↺ Rehacer sorteo</button></div>`);
+          box.insertAdjacentHTML('beforeend', `<div style="margin-top:10px; font-size:0.78rem; color:#a1a1aa;">Sorteo de ${escapeHtml(clubMonthLabel(ymTarget))}. <button class="btn" type="button" style="padding:3px 9px; font-size:0.74rem;" onclick="runWeightedMonthlyRaffle(true)">↺ Rehacer sorteo</button></div>`);
         }
         showToast(`🎲 Sorteo completado (${winners.length} ganador${winners.length === 1 ? '' : 'es'})`);
       });
@@ -249,7 +249,7 @@
         winners = raffleWinnersForShow(ymTarget);
       }
       if (!winners.length) {
-        showToast('No hay ganadores del sorteo de ' + formatMonthLabelEs(ymTarget) + ' para el video', true);
+        showToast('No hay ganadores del sorteo de ' + clubMonthLabel(ymTarget) + ' para el video', true);
         return;
       }
 

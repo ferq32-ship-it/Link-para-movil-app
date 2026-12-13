@@ -109,9 +109,77 @@
         .replace(/[\u0300-\u036f]/g, '');
     }
 
+    /* ---------- v27: memoria del equipo ----------
+       Las claves grandes (ventas, socios, productos, movimientos, historial diario…) viven en
+       IndexedDB (ver 00-arranque.js): se leen de una copia en memoria (al instante) y se guardan
+       en segundo plano, en orden. Lo chico sigue en localStorage como siempre. */
+    const PASO_KV = (typeof window !== 'undefined' && window.__pasoKV instanceof Map) ? window.__pasoKV : null;
+    const PASO_IS_CLIENT_SCREEN = (() => { try { return new URLSearchParams(location.search).get('screen') === 'cliente'; } catch (e) { return false; } })();
+    function storageIsBig(key) {
+      return Boolean(PASO_KV) && typeof window.__pasoIsBigKey === 'function' && window.__pasoIsBigKey(String(key));
+    }
+    const kvPending = new Map();   // clave → texto (o null = borrar) que falta escribir en IndexedDB
+    let kvFlushTimer = null, kvFlushing = false, kvLastError = '', kvLastOkAt = 0, kvWrites = 0;
+    function kvScheduleFlush() {
+      if (kvFlushTimer || kvFlushing) return;
+      kvFlushTimer = setTimeout(kvFlush, 0);
+    }
+    function kvFlush() {
+      kvFlushTimer = null;
+      const db = window.__pasoIDB;
+      if (!db || !kvPending.size || kvFlushing) return Promise.resolve(true);
+      kvFlushing = true;
+      const batch = Array.from(kvPending.entries());
+      kvPending.clear();
+      return new Promise(resolve => {
+        let tx;
+        try { tx = db.transaction('kv', 'readwrite'); } catch (e) {
+          batch.forEach(([k, v]) => { if (!kvPending.has(k)) kvPending.set(k, v); });
+          kvFlushing = false; kvLastError = String(e && e.message || e);
+          setTimeout(kvScheduleFlush, 1000);
+          resolve(false); return;
+        }
+        const st = tx.objectStore('kv');
+        batch.forEach(([k, v]) => { if (v === null) st.delete(k); else st.put(v, k); });
+        const done = ok => {
+          kvFlushing = false;
+          if (ok) { kvLastOkAt = Date.now(); kvWrites += batch.length; kvLastError = ''; }
+          else {
+            // No se pudo: se vuelve a intentar (sin pisar lo que llegó después).
+            batch.forEach(([k, v]) => { if (!kvPending.has(k)) kvPending.set(k, v); });
+            setTimeout(kvScheduleFlush, 1500);
+          }
+          if (kvPending.size) kvScheduleFlush();
+          resolve(ok);
+        };
+        tx.oncomplete = () => done(true);
+        tx.onerror = (ev) => {
+          kvLastError = String((tx.error && (tx.error.name + ': ' + tx.error.message)) || 'error');
+          if (typeof notifyStorageProblem === 'function' && tx.error && /quota/i.test(tx.error.name || '')) notifyStorageProblem('IndexedDB', tx.error);
+          try { ev.preventDefault(); } catch (e) {}
+        };
+        tx.onabort = () => done(false);
+      });
+    }
+    // Espera a que todo lo pendiente quede guardado (lo usan las pruebas y el cierre de la pestaña).
+    async function kvWaitIdle(maxMs = 5000) {
+      const t0 = Date.now();
+      while ((kvPending.size || kvFlushing || kvFlushTimer) && Date.now() - t0 < maxMs) {
+        if (!kvFlushing) await kvFlush(); else await new Promise(r => setTimeout(r, 15));
+      }
+      return !(kvPending.size || kvFlushing);
+    }
+    function kvSet(key, text) {
+      PASO_KV.set(key, text);
+      // La pantalla del cliente solo muestra: nunca escribe datos de la caja.
+      if (PASO_IS_CLIENT_SCREEN) return;
+      kvPending.set(key, text);
+      kvScheduleFlush();
+    }
+
     function loadData(key, fallback) {
       try {
-        const raw = localStorage.getItem(key);
+        const raw = storageIsBig(key) ? PASO_KV.get(String(key)) : localStorage.getItem(key);
         return raw ? JSON.parse(raw) : fallback;
       } catch (e) {
         return fallback;
@@ -120,11 +188,34 @@
 
     function saveData(key, value) {
       try {
+        if (storageIsBig(key)) { kvSet(String(key), JSON.stringify(value)); return; }
         localStorage.setItem(key, JSON.stringify(value));
       } catch (e) {
         if (typeof notifyStorageProblem === 'function') notifyStorageProblem(key, e);
       }
     }
+    function removeData(key) {
+      try {
+        if (storageIsBig(key)) {
+          PASO_KV.delete(String(key));
+          if (!PASO_IS_CLIENT_SCREEN) { kvPending.set(String(key), null); kvScheduleFlush(); }
+          return;
+        }
+        localStorage.removeItem(key);
+      } catch (e) {}
+    }
+    // Todas las claves guardadas que empiezan con un prefijo (en las dos memorias).
+    function storageKeysWithPrefix(prefix) {
+      const out = new Set();
+      try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(prefix)) out.add(k); } } catch (e) {}
+      if (PASO_KV) PASO_KV.forEach((v, k) => { if (k.startsWith(prefix)) out.add(k); });
+      return Array.from(out);
+    }
+    // Al cerrar o esconder la pestaña: se intenta guardar enseguida lo pendiente.
+    try {
+      window.addEventListener('pagehide', () => { try { if (kvPending.size && !kvFlushing) kvFlush(); } catch (e) {} });
+      document.addEventListener('visibilitychange', () => { try { if (document.hidden && kvPending.size && !kvFlushing) kvFlush(); } catch (e) {} });
+    } catch (e) {}
 
     let products = loadData(KEYS.PRODUCTS, DEFAULT_PRODUCTS).map(p => ({
       ...p,

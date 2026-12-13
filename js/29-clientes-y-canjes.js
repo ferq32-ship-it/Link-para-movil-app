@@ -469,8 +469,8 @@
     function renderCustPrizeAlert() {
       const host = document.getElementById('custPrizeAlert');
       if (!host) return;
-      const ym = localYM(new Date());
+      const ym = clubCurYm();
       let complete = true;
       try { complete = prizesComplete(ym); } catch (e) {}
-      host.innerHTML = complete ? '' : `<div class="cv-warn"><span>⚠️ Faltan los premios de ${escapeHtml(String(formatMonthLabelEs(ym)).split(' ')[0].toLowerCase())}</span><button class="btn btn-amber" type="button" onclick="document.getElementById('cvRaffle').scrollIntoView({behavior:'smooth'}); setTimeout(()=>document.getElementById('prize1Input')?.focus(),400)">Cargar</button></div>`;
+      host.innerHTML = complete ? '' : `<div class="cv-warn"><span>⚠️ Faltan los premios de ${escapeHtml(clubMonthWord(ym))}</span><button class="btn btn-amber" type="button" onclick="document.getElementById('cvRaffle').scrollIntoView({behavior:'smooth'}); setTimeout(()=>document.getElementById('prize1Input')?.focus(),400)">Cargar</button></div>`;
     }

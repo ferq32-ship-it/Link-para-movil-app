@@ -1089,7 +1089,8 @@
         purchaseOrders.length = 0; productBatches.length = 0;
         saveData(ORDERS_KEY, purchaseOrders); saveData(BATCHES_KEY, productBatches);
         [KEYS.SALES, KEYS.CASHOUTS, KEYS.STOCK_MOVEMENTS, KEYS.DELETED_PRODUCTS,
-          KEYS.AUDIT, KEYS.CUSTOMERS, KEYS.REDEMPTIONS].forEach(k => localStorage.setItem(k, '[]'));
+          KEYS.AUDIT, KEYS.CUSTOMERS, KEYS.REDEMPTIONS].forEach(k => saveData(k, []));
+        try { if (typeof salesArchiveClear === 'function') salesArchiveClear(); } catch (e) {}
         localStorage.setItem(SHIFT_CUTOFF_KEY, '0');
         saveData(KEYS.PRODUCTS, products);
         saveData(KEYS.FOLDERS, folders);
@@ -1136,6 +1137,15 @@
           stockMovements = Array.isArray(data.stockMovements) ? data.stockMovements : [];
           deletedProductCodes = Array.isArray(data.deletedProductCodes) ? data.deletedProductCodes : [];
           sales = Array.isArray(data.sales) ? data.sales : [];
+          // v27: una copia completa puede traer un año de ventas: la lista queda con las 1.500 más nuevas
+          // (como con la nube) y el resto va al archivo del equipo.
+          if (sales.length > 1500 && typeof salesArchiveAdd === 'function' && window.__pasoIDB) {
+            const sorted = sales.slice().sort((a, b) => Number((b && b.id) || 0) - Number((a && a.id) || 0));
+            const closes = sorted.filter(s => s && s.entryType === 'SHIFT_CLOSE').slice(0, 400);
+            const rest = sorted.filter(s => !s || s.entryType !== 'SHIFT_CLOSE');
+            try { salesArchiveAdd(rest.slice(1500)); } catch (e) {}
+            sales = rest.slice(0, 1500).concat(closes).sort((a, b) => Number((b && b.id) || 0) - Number((a && a.id) || 0));
+          }
           auditLogs = Array.isArray(data.auditLogs) ? data.auditLogs : [];
           customers = Array.isArray(data.customers) ? data.customers : [];
           rewards = Array.isArray(data.rewards) ? data.rewards : DEFAULT_REWARDS;

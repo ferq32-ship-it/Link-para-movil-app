@@ -76,13 +76,11 @@
 
     let dailyStats = {};
     try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.startsWith(DAILY_PREFIX)) {
-          const v = JSON.parse(localStorage.getItem(k));
-          if (v && typeof v === 'object') dailyStats[k.slice(DAILY_PREFIX.length)] = v;
-        }
-      }
+      // v27: el historial diario puede estar en IndexedDB o en la memoria vieja.
+      storageKeysWithPrefix(DAILY_PREFIX).forEach(k => {
+        const v = loadData(k, null);
+        if (v && typeof v === 'object') dailyStats[k.slice(DAILY_PREFIX.length)] = v;
+      });
     } catch (e) {}
     let dailyNames = loadData(DAILY_NAMES_KEY, {});
     if (!dailyNames || typeof dailyNames !== 'object') dailyNames = {};
@@ -300,11 +298,9 @@
     }
 
     function clearLocalDaily() {
-      const keys = [];
-      for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(DAILY_PREFIX)) keys.push(k); }
-      keys.forEach(k => localStorage.removeItem(k));
+      storageKeysWithPrefix(DAILY_PREFIX).forEach(k => removeData(k));
       dailyStats = {}; dailyNames = {};
-      [DAILY_NAMES_KEY, DAILY_DIRTY_KEY, DAILY_NAMES_DIRTY_KEY, DAILY_FULL_AT_KEY].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
+      [DAILY_NAMES_KEY, DAILY_DIRTY_KEY, DAILY_NAMES_DIRTY_KEY, DAILY_FULL_AT_KEY].forEach(k => { try { removeData(k); } catch (e) {} });
     }
 
     // Reinicio de datos de prueba: también borra el historial diario (local y nube).
@@ -540,8 +536,9 @@
           if (step > 0) {
             const lost = Math.floor(Number(orig.total || 0) / step);
             rolloverCustomerChances(c);
-            if (c.chancesPrev && c.chancesPrev.ym === ym && c.chancesYM !== ym) c.chancesPrev.n = Math.max(0, Number(c.chancesPrev.n || 0) - lost);
-            else if (c.chancesYM === ym) c.chances = Math.max(0, Number(c.chances || 0) - lost);
+            const cym = (typeof clubEffYm === 'function') ? clubEffYm(ym) : ym;   // v27: diciembre cuenta como el sorteo de enero
+            if (c.chancesPrev && c.chancesPrev.ym === cym && c.chancesYM !== cym) c.chancesPrev.n = Math.max(0, Number(c.chancesPrev.n || 0) - lost);
+            else if (c.chancesYM === cym) c.chances = Math.max(0, Number(c.chances || 0) - lost);
           }
           if (c.monthStats && c.monthStats[ym]) {
             c.monthStats[ym].total = Math.max(0, Number(c.monthStats[ym].total || 0) - Number(orig.total || 0));

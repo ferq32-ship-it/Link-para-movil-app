@@ -7,7 +7,7 @@
        - Aviso para cargar los premios del mes nuevo + texto para historias.
        - Resumen para la página del QR del club (consultar mis chances).
        ========================================================= */
-    const AUTO_CLOSE_FIRST_YM = '2026-12';          // primer mes que se cierra solo
+    const AUTO_CLOSE_FIRST_YM = '2027-01';          // primer mes que se cierra solo (v27: diciembre se junta con enero, se sortea el 1/2/2027)
     const CLOSE_SEEN_KEY = 'paso_close_seen_v1';     // cartel de la cajera ya visto (por equipo)
     const PAGE_LOADED_AT = Date.now();
     let monthCloseBusy = false;
@@ -54,17 +54,17 @@
 
       const medal = p => p === 1 ? '🥇' : (p === 2 ? '🥈' : '🥉');
       const plan = prizePlan(ym);
-      const lines = ['🎉 Cierre del mes del Club Paso — ' + formatMonthLabelEs(ym), ''];
+      const lines = ['🎉 Cierre del mes del Club Paso — ' + clubMonthLabel(ym), ''];
       lines.push('🎟️ Sorteo de chances:');
       if (raffle.length) raffle.forEach(w => lines.push(medal(w.place) + ' ' + w.name + ' (DNI ' + w.dni + ')' + (w.chances ? ' · ' + w.chances + ' chances' : '') + (winnerPrize(w) ? ' · ' + winnerPrize(w) : '')));
       else lines.push('Nadie tenía chances' + (poolSize === 0 ? '' : '') + '.');
       lines.push('', '🏆 Ranking de puntos:');
       if (fid) lines.push(fid.name + ' (DNI ' + fid.dni + ') · ' + (fid.points || 0) + ' pts' + (winnerPrize(fid) ? ' · ' + winnerPrize(fid) : ''));
       else lines.push('Nadie sumó puntos en el mes.');
-      if ((raffle.length || fid) && !(plan.p1 && plan.p2 && plan.p3 && plan.fid)) lines.push('', '⚠️ Faltaban premios de ' + formatMonthLabelEs(ym) + ': cargalos en la lista de ganadores (Admin → Clientes y Puntos).');
+      if ((raffle.length || fid) && !(plan.p1 && plan.p2 && plan.p3 && plan.fid)) lines.push('', '⚠️ Faltaban premios de ' + clubMonthLabel(ym) + ': cargalos en la lista de ganadores (Admin → Clientes y Puntos).');
       if (raffle.length || fid) lines.push('', 'La cajera los ve en el botón 🏆 Ganadores para avisarles y entregar el premio.');
       const nextYm = nextYmOf(ym);
-      if (!prizesComplete(nextYm)) lines.push('', '📌 Cargá los premios de ' + formatMonthLabelEs(nextYm) + ' (Admin → Clientes y Puntos, o en la Vista Dueño).');
+      if (!prizesComplete(nextYm)) lines.push('', '📌 Cargá los premios de ' + clubMonthLabel(nextYm) + ' (Admin → Clientes y Puntos, o en la Vista Dueño).');
       notifyOwner(lines.join('\n'));
       try { renderClubMonthUi(); } catch (e) {}
       return { raffle, fid };
@@ -99,21 +99,23 @@
     /* ---------- Premios del mes: aviso, Telegram del día 3, texto para historias ---------- */
     function storiesText(ym) {
       const p = prizePlan(ym);
-      const lines = ['🎉 Premios del Club Paso — ' + formatMonthLabelEs(ym), ''];
-      lines.push('🎟️ Sorteo de chances (el día 1):');
+      const merged = clubEffYm(ym) === CLUB_MERGE_INTO;
+      const lines = ['🎉 Premios del Club Paso — ' + clubMonthLabel(ym), ''];
+      lines.push('🎟️ Sorteo de chances (el ' + clubDrawLabel(ym) + '):');
       lines.push('🥇 1.º: ' + (p.p1 || '…'));
       lines.push('🥈 2.º: ' + (p.p2 || '…'));
       lines.push('🥉 3.º: ' + (p.p3 || '…'));
-      lines.push('', '🏆 Socio con más puntos del mes: ' + (p.fid || '…'));
+      lines.push('', (merged ? '🏆 Socio con más puntos de diciembre y enero: ' : '🏆 Socio con más puntos del mes: ') + (p.fid || '…'));
       lines.push('', '¡Ya podés empezar a sumar chances para el premio! Cada socio tiene 1 chance gratis por mes y suma más con sus compras.');
+      if (merged) lines.push('Las chances de diciembre y enero suman para un solo sorteo, el 1 de febrero.');
       lines.push('Anotate gratis en el local con tu DNI.');
       lines.push('', 'Sin obligación de compra. Consulte en los locales de venta.');
       lines.push('Paso — Bebidas y Mini Market');
       return lines.join('\n');
     }
     function copyStoriesText(ymArg) {
-      const ym = ymArg || localYM(new Date());
-      if (!prizesComplete(ym) && !confirm('Faltan premios de ' + formatMonthLabelEs(ym) + '. ¿Copiar el texto igual?')) return;
+      const ym = clubEffYm(ymArg || clubCurYm());
+      if (!prizesComplete(ym) && !confirm('Faltan premios de ' + clubMonthLabel(ym) + '. ¿Copiar el texto igual?')) return;
       const txt = storiesText(ym);
       const done = () => showToast('📋 Texto copiado: pegalo en la historia');
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done).catch(() => prompt('Copiá el texto:', txt));
@@ -126,20 +128,20 @@
       return miss.join(', ');
     }
     function renderPrizesWarnings() {
-      const ym = localYM(new Date());
+      const ym = clubCurYm();
       const complete = prizesComplete(ym);
       const admin = document.getElementById('prizesWarnBox');
       if (admin) {
         admin.style.display = complete ? 'none' : 'block';
-        admin.innerHTML = complete ? '' : `<div style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.55); border-radius:10px; padding:9px 12px; margin-bottom:10px; font-size:0.84rem; color:#fecaca;">📌 <b>Cargá los premios de ${escapeHtml(formatMonthLabelEs(ym))}</b> (falta: ${escapeHtml(missingPrizesText(ym))}). Los del sorteo van acá abajo y el del ranking en el recuadro del ranking.</div>`;
+        admin.innerHTML = complete ? '' : `<div style="background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.55); border-radius:10px; padding:9px 12px; margin-bottom:10px; font-size:0.84rem; color:#fecaca;">📌 <b>Cargá los premios de ${escapeHtml(clubMonthLabel(ym))}</b> (falta: ${escapeHtml(missingPrizesText(ym))}). Los del sorteo van acá abajo y el del ranking en el recuadro del ranking.</div>`;
       }
       const mob = document.getElementById('mobPrizesWarn');
       if (mob && !mob.contains(document.activeElement)) {
         const p = prizePlan(ym);
         mob.innerHTML = complete
-          ? `<div class="mob-card" style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; gap:8px;"><span style="font-size:0.84rem;">🎁 Premios de ${escapeHtml(formatMonthLabelEs(ym))} cargados</span><button class="btn" type="button" style="padding:6px 10px; font-size:0.78rem;" onclick="copyStoriesText()">📋 Texto historias</button></div>`
+          ? `<div class="mob-card" style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; gap:8px;"><span style="font-size:0.84rem;">🎁 Premios de ${escapeHtml(clubMonthLabel(ym))} cargados</span><button class="btn" type="button" style="padding:6px 10px; font-size:0.78rem;" onclick="copyStoriesText()">📋 Texto historias</button></div>`
           : `<div class="mob-card" style="margin-bottom:12px; border-color:rgba(239,68,68,0.6);">
-              <strong style="font-size:0.9rem; color:#fecaca;">📌 Cargá los premios de ${escapeHtml(formatMonthLabelEs(ym))}</strong>
+              <strong style="font-size:0.9rem; color:#fecaca;">📌 Cargá los premios de ${escapeHtml(clubMonthLabel(ym))}</strong>
               <div style="display:grid; gap:6px; margin-top:8px;">
                 <input class="input-ctrl" id="mobPrize1" placeholder="Sorteo 1.º puesto" value="${escapeHtml(p.p1)}"/>
                 <input class="input-ctrl" id="mobPrize2" placeholder="Sorteo 2.º puesto" value="${escapeHtml(p.p2)}"/>
@@ -155,16 +157,16 @@
     }
     function saveMobilePrizes() {
       const v = id => String(document.getElementById(id)?.value || '').trim();
-      const ym = localYM(new Date());
+      const ym = clubCurYm();
       try { document.activeElement && document.activeElement.blur(); } catch (e) {}
       setPrizePlan(ym, { p1: v('mobPrize1'), p2: v('mobPrize2'), p3: v('mobPrize3'), fid: v('mobPrizeFid') });
       renderPrizesWarnings();
-      showToast('✓ Premios de ' + formatMonthLabelEs(ym) + ' guardados');
+      showToast('✓ Premios de ' + clubMonthLabel(ym) + ' guardados');
     }
     // Día 3 o después con premios sin cargar: un Telegram al dueño (una vez por mes).
     function checkPrizesReminder() {
       const now = new Date();
-      const ym = localYM(now);
+      const ym = clubCurYm(now);
       if (ym < AUTO_CLOSE_FIRST_YM || now.getDate() < 3) return;
       if (prizesComplete(ym)) return;
       const key = 'paso_prizes_tg_' + ym;
@@ -186,7 +188,7 @@
     }
     let prizesReminderBusy = false;
     function sendPrizesReminder(ym) {
-      notifyOwner('📌 Faltan los premios de ' + formatMonthLabelEs(ym) + ' del Club Paso (' + missingPrizesText(ym) + ').\nCargalos en Admin → Clientes y Puntos o en la Vista Dueño, y copiá el texto para las historias.');
+      notifyOwner('📌 Faltan los premios de ' + clubMonthLabel(ym) + ' del Club Paso (' + missingPrizesText(ym) + ').\nCargalos en Admin → Clientes y Puntos o en la Vista Dueño, y copiá el texto para las historias.');
     }
 
     /* ---------- Cartel para la cajera ---------- */
@@ -202,7 +204,7 @@
       host.innerHTML = `
         <div style="display:flex; gap:10px; align-items:center; background:rgba(251,191,36,0.12); border:1px solid rgba(251,191,36,0.6); border-radius:12px; padding:10px 12px; margin-bottom:8px;">
           <span style="font-size:1.3rem;">🏆</span>
-          <div style="flex:1; min-width:0; font-size:0.98rem; font-weight:700; color:#fff;">Ya están los ganadores del sorteo de ${escapeHtml(formatMonthLabelEs(ym))}. Avisales y, cuando vengan con el DNI, entregá el premio.</div>
+          <div style="flex:1; min-width:0; font-size:0.98rem; font-weight:700; color:#fff;">Ya están los ganadores del sorteo de ${escapeHtml(clubMonthLabel(ym))}. Avisales y, cuando vengan con el DNI, entregá el premio.</div>
           <button class="btn btn-amber" type="button" onclick="dismissClubCloseBanner(); openWinnersModal();" style="white-space:nowrap;">Ver ganadores</button>
           <button class="btn" type="button" onclick="dismissClubCloseBanner()" style="white-space:nowrap;">✓ Visto</button>
         </div>`;
@@ -222,13 +224,15 @@
       return parts.length > 1 ? first + ' ' + parts[parts.length - 1].charAt(0).toLocaleUpperCase('es-AR') + '.' : first;
     }
     function buildClubPublic() {
-      const ym = localYM(new Date());
-      const ranked = computeRankingForYearMonth(ym);
+      const ym = localYM(new Date());          // mes del calendario (la función "club" lo compara con la fecha)
+      const club = clubEffYm(ym);              // período del sorteo (diciembre 2026 → diciembre + enero)
+      const ranked = computeRankingForYearMonth(club);
       const rank = {};
       ranked.forEach((r, i) => { rank[fbKey(String(r.dni))] = [i + 1, r.monthPoints]; });
       return {
-        v: 1, ym,
-        prizes: prizePlan(ym),
+        v: 1, ym, club,
+        label: clubMonthWord(club), draw: clubDrawLabel(club),
+        prizes: prizePlan(club),
         top: ranked.slice(0, 5).map(r => ({ n: shortPublicName(r.name), p: r.monthPoints })),
         rank,
         members: ranked.length,

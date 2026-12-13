@@ -127,7 +127,7 @@
 
     /* ---------- Ganadores para la cajera (avisar y entregar) ---------- */
     function placeText(p) { return p === 1 ? 'el 1.º puesto' : (p === 2 ? 'el 2.º puesto' : 'el 3.º puesto'); }
-    function winnerMonthLabel(w) { try { return formatMonthLabelEs(w.ym); } catch (e) { return ''; } }
+    function winnerMonthLabel(w) { try { return clubMonthLabel(w.ym); } catch (e) { return ''; } }
     // Premio del ganador: el que quedó guardado en el sorteo, o si estaba vacío, el que está cargado hoy para ese puesto.
     function winnerPrize(w) {
       let prize = String(w.prize || '').trim();
@@ -145,7 +145,7 @@
         // v23: sin montos; los puntos salen de la plata gastada ÷ pesos por punto (como el ranking).
         let pts = Number(w.points || 0);
         try { const r = computeRankingForYearMonth(w.ym).find(x => String(x.dni) === String(w.dni)); if (r) pts = r.monthPoints; } catch (e) {}
-        const l = [`¡Felicitaciones ${first || ''}! 🏆 Sos el cliente del mes de ${String(winnerMonthLabel(w)).split(' ')[0]} en Paso: sumaste ${Number(pts).toLocaleString('es-AR')} puntos con tus compras. ¡Gracias por confiar en nosotros!`];
+        const l = [`¡Felicitaciones ${first || ''}! 🏆 Sos el cliente del mes de ${clubMonthWord(w.ym)} en Paso: sumaste ${Number(pts).toLocaleString('es-AR')} puntos con tus compras. ¡Gracias por confiar en nosotros!`];
         if (prize) l.push('', 'Tu premio: *' + prize.toLocaleUpperCase('es-AR') + '*');
         l.push('', 'Pasá a retirarlo con tu DNI. ¡Te esperamos!', 'Paso — Bebidas y Mini Market');
         return l.join('\n');

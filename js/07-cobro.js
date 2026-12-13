@@ -516,6 +516,8 @@
         cust.monthStats[ymKey].total = Number(cust.monthStats[ymKey].total || 0) + Number(total || 0);
         cust.monthStats[ymKey].purchases = Number(cust.monthStats[ymKey].purchases || 0) + 1;
         cust.monthStats[ymKey].points = Number(cust.monthStats[ymKey].points || 0) + Number(earnedPoints || 0);
+        // v27: se guardan los últimos 14 meses por socio (alcanza para el ranking y la ficha).
+        try { const ks = Object.keys(cust.monthStats).sort(); if (ks.length > 14) ks.slice(0, ks.length - 14).forEach(k => { delete cust.monthStats[k]; }); } catch (e) {}
 
         if (!cust.productStats || typeof cust.productStats !== 'object') {
           cust.productStats = {};
@@ -529,6 +531,16 @@
           cust.productStats[pKey].qty = Number(cust.productStats[pKey].qty || 0) + Number(it.qty || 0);
           cust.productStats[pKey].times = Number(cust.productStats[pKey].times || 0) + 1;
         });
+        // v27: cada socio guarda sus 20 productos más comprados (antes crecía sin tope).
+        try {
+          const ps = Object.entries(cust.productStats);
+          if (ps.length > 20) {
+            const keep = new Set(soldCopy.map(it => String(it.code || it.name)));
+            ps.sort((a, b) => (Number(b[1].qty || 0) - Number(a[1].qty || 0)) || (Number(b[1].times || 0) - Number(a[1].times || 0)));
+            const kept = ps.filter(([k], i) => i < 20 || keep.has(String(k)));
+            cust.productStats = Object.fromEntries(kept.slice(0, 24));
+          }
+        } catch (e) {}
 
         saveData(KEYS.CUSTOMERS, customers);
         loyaltySummaryForScreen = {
@@ -559,6 +571,8 @@
       };
       if (mpInfo && mpInfo.mpOrderId) { saleRecord.mpOrderId = mpInfo.mpOrderId; saleRecord.mpPaymentId = mpInfo.mpPaymentId || ''; }
       if (mpInfo && mpInfo.mpManual) saleRecord.mpManual = true;
+      // v27: medidor de velocidad (si está prendido): segundos armando y cobrando.
+      try { if (typeof speedFieldsForSale === 'function') Object.assign(saleRecord, speedFieldsForSale()); } catch (e) {}
 
       cart.forEach(item => {
         const prod = products.find(p => p.code === item.code);

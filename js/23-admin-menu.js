@@ -34,7 +34,7 @@
       menu.id = 'admMenu';
       menu.innerHTML = '<div class="adm-grid">' + ADM_TILES.map(t => `<button type="button" class="adm-tile" onclick="${t.tab ? `admOpen('${t.tab}')` : t.fn}"><span class="adm-ico">${t.icon}</span><span>${t.label}</span></button>`).join('') + '</div>' +
         `<div class="adm-mini">
-          <button class="btn btn-green" type="button" onclick="downloadFullBackup()">💾 Copia</button>
+          <button class="btn btn-green" type="button" onclick="downloadFullBackup('completa')" title="Copia de todo, con las ventas archivadas">💾 Copia</button>
           <button class="btn" type="button" onclick="manualSyncNow()">🔄 Sincronizar</button>
         </div>`;
       bar.insertAdjacentElement('afterend', menu);

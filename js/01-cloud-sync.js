@@ -541,6 +541,7 @@
       if (s.animOn !== undefined) config.animOn = s.animOn !== false;
       if (s.animShuffle !== undefined) config.animShuffle = Boolean(s.animShuffle);
       if (s.packHint !== undefined) config.packHint = Boolean(s.packHint);
+      if (s.speedMeter !== undefined) config.speedMeter = Boolean(s.speedMeter);
       if (s.clubUrl !== undefined && /^https:\/\//.test(String(s.clubUrl) || 'https://')) config.clubUrl = String(s.clubUrl || '');
       saveData(KEYS.CONFIG, config);
       snapOf('shared').cfg = legacyWinners ? 'repush' : hashStr(stableStr(cloudClone(buildSharedConfig())));
@@ -557,6 +558,8 @@
         ctx.maxU[name] = Math.max(ctx.maxU[name] || 0, Number(rec._u || 0));
         const r = stripMeta(rec);
         if (r.id == null) return;
+        // v27: la nube puede devolver las listas como {0:…,1:…}; se vuelven lista.
+        if (r.items && !Array.isArray(r.items) && typeof r.items === 'object') r.items = Object.values(r.items);
         const id = String(r.id);
         if (name === 'stockMovements') {
           const mine = sentSets.stockMovements.has(id);
@@ -578,7 +581,10 @@
       if (name === 'sales') {
         // El detalle guarda las últimas ventas, pero los cierres de turno se conservan aparte (hasta 400, más de un año).
         const closes = merged.filter(s => s && s.entryType === 'SHIFT_CLOSE').slice(0, 400);
-        const rest = merged.filter(s => !s || s.entryType !== 'SHIFT_CLOSE').slice(0, limit);
+        const all = merged.filter(s => !s || s.entryType !== 'SHIFT_CLOSE');
+        const rest = all.slice(0, limit);
+        // v27: los tickets que salen de la lista no se pierden: pasan al archivo del equipo (memoria grande).
+        if (all.length > limit) { try { if (typeof salesArchiveAdd === 'function') salesArchiveAdd(all.slice(limit)); } catch (e) {} }
         merged = rest.concat(closes).sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
       } else {
         merged = merged.slice(0, limit);
@@ -606,7 +612,8 @@
       purchaseOrders.length = 0; productBatches.length = 0; saveData(ORDERS_KEY, purchaseOrders); saveData(BATCHES_KEY, productBatches);
       clubWinnersArr.length = 0; ownerNotes.length = 0; saveData(WINNERS_KEY, clubWinnersArr); saveData(NOTES_KEY, ownerNotes);
       config.clubWinners = []; config.prizePlan = {}; saveData(KEYS.CONFIG, config);
-      [KEYS.SALES, KEYS.CASHOUTS, KEYS.AUDIT, KEYS.STOCK_MOVEMENTS, KEYS.CUSTOMERS, KEYS.REDEMPTIONS].forEach(k => localStorage.setItem(k, '[]'));
+      [KEYS.SALES, KEYS.CASHOUTS, KEYS.AUDIT, KEYS.STOCK_MOVEMENTS, KEYS.CUSTOMERS, KEYS.REDEMPTIONS].forEach(k => saveData(k, []));
+      try { if (typeof salesArchiveClear === 'function') salesArchiveClear(); } catch (e) {}
       shiftCutoffId = 0; localStorage.setItem(SHIFT_CUTOFF_KEY, '0');
       try { clearLocalDaily(); } catch (e) {}
       resetSyncBookkeeping('');

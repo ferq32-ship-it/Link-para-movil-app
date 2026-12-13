@@ -394,6 +394,7 @@
         animOn: config.animOn !== false,
         animShuffle: Boolean(config.animShuffle),
         packHint: config.packHint !== false,
+        speedMeter: Boolean(config.speedMeter),
         clubUrl: String(config.clubUrl || '')
       };
     }

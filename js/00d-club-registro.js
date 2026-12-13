@@ -209,18 +209,50 @@
       try { renderClubMonthUi(); } catch (e) {}
     }
     function prevYmOf(ym) { const [y, m] = ym.split('-').map(Number); const d = new Date(y, m - 2, 1); return localYM(d); }
+    /* v27 · Diciembre 2026 y enero 2027 son UN SOLO sorteo (decidido por el dueño 12/12):
+       no hay sorteo el 1/1/2027; las chances de diciembre siguen sumando en enero (más la chance gratis
+       de enero); el ranking del socio del mes cuenta diciembre + enero; se sortea el 1/2/2027.
+       Desde febrero, mes por mes como siempre. Un "período del club" se nombra por su último mes. */
+    const CLUB_MERGE_FROM = '2026-12', CLUB_MERGE_INTO = '2027-01';
+    function clubEffYm(ym) { return ym === CLUB_MERGE_FROM ? CLUB_MERGE_INTO : ym; }
+    function clubStartYm(ym) { return clubEffYm(ym) === CLUB_MERGE_INTO ? CLUB_MERGE_FROM : ym; }
+    function clubMonthsOf(ym) { return clubEffYm(ym) === CLUB_MERGE_INTO ? [CLUB_MERGE_FROM, CLUB_MERGE_INTO] : [ym]; }
+    function clubCurYm(d) { return clubEffYm(localYM(d || new Date())); }
+    function clubPrevYm(ym) { return clubEffYm(prevYmOf(clubStartYm(clubEffYm(ym)))); }
+    function clubMonthLabel(ym) {
+      const e = clubEffYm(ym);
+      if (e === CLUB_MERGE_INTO) return 'Diciembre 2026 y Enero 2027';
+      return typeof formatMonthLabelEs === 'function' ? formatMonthLabelEs(e) : e;
+    }
+    function clubMonthWord(ym) {
+      const e = clubEffYm(ym);
+      if (e === CLUB_MERGE_INTO) return 'diciembre y enero';
+      return String(clubMonthLabel(e)).split(' ')[0].toLowerCase();
+    }
+    // Día del sorteo: el 1 del mes siguiente al último mes del período.
+    function clubDrawLabel(ym) {
+      const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+      const [y, m] = clubEffYm(ym).split('-').map(Number);
+      return '1 de ' + MESES[m % 12];
+    }
     // Mes del sorteo: en los primeros 10 días cuenta como el mes anterior (el que cerró), salvo antes del
     // primer mes con cierre automático (diciembre 2026), que no tiene mes anterior.
     function raffleTargetYm(d) {
       const now = d || new Date();
-      const prev = localYM(new Date(now.getFullYear(), now.getMonth() - 1, 1));
-      const first = typeof AUTO_CLOSE_FIRST_YM === 'string' ? AUTO_CLOSE_FIRST_YM : '2026-12';
-      return now.getDate() <= 10 && prev >= first ? prev : localYM(now);
+      const cur = clubEffYm(localYM(now));
+      const prev = clubEffYm(localYM(new Date(now.getFullYear(), now.getMonth() - 1, 1)));
+      const first = typeof AUTO_CLOSE_FIRST_YM === 'string' ? AUTO_CLOSE_FIRST_YM : CLUB_MERGE_INTO;
+      return now.getDate() <= 10 && prev >= first && prev !== cur ? prev : cur;
     }
     // Premios de cada mes (un registro por mes: cargar los nuevos no cambia los de meses anteriores).
-    function prizesRecord(ym) { return clubWinnersArr.find(w => w && w.kind === 'prizes' && w.ym === ym) || null; }
+    function prizesRecord(ym) {
+      const find = k => clubWinnersArr.find(w => w && w.kind === 'prizes' && w.ym === k) || null;
+      const e = clubEffYm(ym);
+      // Si se habían cargado como "diciembre", sirven para el sorteo de diciembre + enero.
+      return find(e) || (e === CLUB_MERGE_INTO ? find(CLUB_MERGE_FROM) : null);
+    }
     function prizePlan(ym) {
-      const key = ym || localYM(new Date());
+      const key = clubEffYm(ym || clubCurYm());
       const r = prizesRecord(key);
       if (r) return { p1: r.p1 || '', p2: r.p2 || '', p3: r.p3 || '', fid: r.fid || '' };
       return { p1: '', p2: '', p3: '', fid: '' };
@@ -231,13 +263,14 @@
       const p = config.prizePlan && typeof config.prizePlan === 'object' ? config.prizePlan : null;
       if (!p || !(p.p1 || p.p2 || p.p3 || p.fid)) return;
       if (clubWinnersArr.some(w => w && w.kind === 'prizes')) return;
-      const ym = localYM(new Date());
+      const ym = clubCurYm();
       clubWinnersArr.push({ id: 'prizes-' + ym, kind: 'prizes', ym, p1: p.p1 || '', p2: p.p2 || '', p3: p.p3 || '', fid: p.fid || '', at: new Date().toISOString() });
       saveData(WINNERS_KEY, clubWinnersArr);
     }
-    function setPrizePlan(ym, plan) {
+    function setPrizePlan(ymArg, plan) {
       const clean = v => String(v || '').trim().slice(0, 120);
-      let r = prizesRecord(ym);
+      const ym = clubEffYm(ymArg);
+      let r = clubWinnersArr.find(w => w && w.kind === 'prizes' && w.ym === ym) || null;
       if (!r) { r = { id: 'prizes-' + ym, kind: 'prizes', ym }; clubWinnersArr.push(r); }
       r.p1 = clean(plan.p1); r.p2 = clean(plan.p2); r.p3 = clean(plan.p3); r.fid = clean(plan.fid);
       r.at = new Date().toISOString();
@@ -245,14 +278,14 @@
     }
     function savePrizePlan() {
       const v = id => String(document.getElementById(id)?.value || '').trim();
-      const ym = localYM(new Date());
+      const ym = clubCurYm();
       ['prize1Input', 'prize2Input', 'prize3Input', 'prizeFidInput'].forEach(id => { const el = document.getElementById(id); if (el) el.dataset.saved = el.value.trim(); });
       setPrizePlan(ym, { p1: v('prize1Input'), p2: v('prize2Input'), p3: v('prize3Input'), fid: v('prizeFidInput') });
       try { renderPrizesWarnings(); } catch (e) {}
-      showToast('✓ Premios de ' + formatMonthLabelEs(ym) + ' guardados');
+      showToast('✓ Premios de ' + clubMonthLabel(ym) + ' guardados');
     }
     function fillPrizePlanInputs() {
-      const p = prizePlan(localYM(new Date()));
+      const p = prizePlan(clubCurYm());
       // No pisa lo que se está escribiendo: solo actualiza un casillero si no lo tocaron desde la última vez.
       [['prize1Input', p.p1], ['prize2Input', p.p2], ['prize3Input', p.p3], ['prizeFidInput', p.fid]].forEach(([id, val]) => {
         const el = document.getElementById(id);
@@ -260,13 +293,14 @@
         if (el.dataset.saved === undefined || el.value === el.dataset.saved) el.value = val;
         el.dataset.saved = val;
       });
-      const lbl = document.getElementById('prizesMonthLabel'); if (lbl) lbl.textContent = formatMonthLabelEs(localYM(new Date()));
-      const lbl2 = document.getElementById('prizeFidMonthLabel'); if (lbl2) lbl2.textContent = formatMonthLabelEs(localYM(new Date()));
+      const lbl = document.getElementById('prizesMonthLabel'); if (lbl) lbl.textContent = clubMonthLabel(clubCurYm());
+      const lbl2 = document.getElementById('prizeFidMonthLabel'); if (lbl2) lbl2.textContent = clubMonthLabel(clubCurYm());
       try { renderPrizesWarnings(); } catch (e) {}
     }
     // Participantes del sorteo de un mes. La primera vez se guarda una foto de las chances de ese mes;
     // si se rehace, se usa esa foto (así nadie gana o pierde chances entre un sorteo y otro).
-    function rafflePoolFor(ym) {
+    function rafflePoolFor(ymArg) {
+      const ym = clubEffYm(ymArg);
       const snap = clubWinnersArr.find(w => w && w.kind === 'pool' && w.ym === ym);
       if (snap && Array.isArray(snap.pool)) {
         return snap.pool.map(x => ({ cust: customers.find(c => String(c.dni) === String(x.dni)) || { dni: x.dni, name: x.name }, chances: Number(x.chances || 0) })).filter(x => x.chances > 0);
@@ -283,7 +317,7 @@
       }
       return pool;
     }
-    function raffleWinnersOf(ym) { return clubWinnersList().filter(w => w.kind === 'sorteo' && w.ym === ym).sort((a, b) => a.place - b.place); }
+    function raffleWinnersOf(ymArg) { const ym = clubEffYm(ymArg); return clubWinnersList().filter(w => w.kind === 'sorteo' && w.ym === ym).sort((a, b) => a.place - b.place); }
     // Sorteo ponderado: cada chance es un boleto. Saca hasta 3 ganadores distintos.
     function drawRaffleWinners(pool) {
       const totalChancesAll = pool.reduce((acc, x) => acc + x.chances, 0);
@@ -316,14 +350,14 @@
       const ym = raffleTargetYm();
       const prev = raffleWinnersOf(ym);
       if (prev.length) {
-        if (prev.some(w => w.delivered)) { showToast('Ya se entregó un premio del sorteo de ' + formatMonthLabelEs(ym) + ': no se puede rehacer', true); return null; }
-        if (!confirm('Ya hay ganadores del sorteo de ' + formatMonthLabelEs(ym) + '. ¿Rehacer el sorteo? Se reemplazan los ganadores y se usan las mismas chances del primer sorteo.')) return null;
+        if (prev.some(w => w.delivered)) { showToast('Ya se entregó un premio del sorteo de ' + clubMonthLabel(ym) + ': no se puede rehacer', true); return null; }
+        if (!confirm('Ya hay ganadores del sorteo de ' + clubMonthLabel(ym) + '. ¿Rehacer el sorteo? Se reemplazan los ganadores y se usan las mismas chances del primer sorteo.')) return null;
       }
       return { ym, pool: rafflePoolFor(ym) };
     }
     function recordRaffleWinners(winners, ymArg) {
       const now = new Date();
-      const ym = ymArg || raffleTargetYm(now);
+      const ym = clubEffYm(ymArg || raffleTargetYm(now));
       const plan = prizePlan(ym);
       // Si se rehace el sorteo del mismo mes, se reemplazan los ganadores anteriores (mismo registro por puesto).
       clubWinnersArr = clubWinnersArr.filter(w => !(w && w.kind === 'sorteo' && w.ym === ym));
@@ -331,20 +365,21 @@
         const c = w.cust || w;
         if (!c || !c.dni) return;
         clubWinnersArr.push({ id: 'sorteo-' + ym + '-' + (idx + 1), kind: 'sorteo', ym, place: idx + 1, dni: String(c.dni), name: String(c.name || 'Cliente'),
-          label: 'Sorteo de ' + formatMonthLabelEs(ym) + ' (' + now.toLocaleDateString('es-AR') + ')', prize: plan['p' + (idx + 1)] || '',
+          label: 'Sorteo de ' + clubMonthLabel(ym) + ' (' + now.toLocaleDateString('es-AR') + ')', prize: plan['p' + (idx + 1)] || '',
           chances: Number(w.chances || 0), pct: String(w.pctShare || ''), delivered: false, at: now.toISOString() });
       });
       saveClubWinners();
     }
     // Ganador del ranking (fidelidad): el 1.º del ranking del mes. Uno solo por mes, aunque haya varios equipos.
-    function recordLoyaltyWinner(ym) {
+    function recordLoyaltyWinner(ymArg) {
+      const ym = clubEffYm(ymArg);
       const existing = clubWinnersList().find(w => w.kind === 'fidelidad' && w.ym === ym);
       if (existing) return existing;
       const ranked = computeRankingForYearMonth(ym);
       const pick = ranked[0];
       if (!pick) return null;
       const w = { id: 'fid-' + ym, kind: 'fidelidad', ym, place: 1, dni: String(pick.dni), name: pick.name,
-        label: 'Ranking de ' + formatMonthLabelEs(ym) + ' · ' + pick.monthPoints + ' pts', points: pick.monthPoints,
+        label: 'Ranking de ' + clubMonthLabel(ym) + ' · ' + pick.monthPoints + ' pts', points: pick.monthPoints,
         prize: prizePlan(ym).fid || '', delivered: false, at: new Date().toISOString() };
       clubWinnersArr.push(w);
       saveClubWinners();
@@ -395,12 +430,22 @@
     // Lo hace cualquier equipo, en cualquier orden: el resultado es siempre el mismo.
     function rolloverCustomerChances(c, ymNow) {
       if (!c) return false;
-      const ym = ymNow || localYM(new Date());
-      if (!c.chancesYM) { c.chancesYM = ym; if (!c.freeChanceYM) c.freeChanceYM = ym; return true; }
-      if (c.chancesYM >= ym) return false;
+      const cal = ymNow || localYM(new Date());
+      const ym = clubEffYm(cal);
+      if (!c.chancesYM) { c.chancesYM = ym; if (!c.freeChanceYM) c.freeChanceYM = cal; return true; }
+      let changed = false;
+      // v27: diciembre 2026 se junta con enero 2027 (las chances siguen, no se reinician).
+      if (c.chancesYM === CLUB_MERGE_FROM && ym >= CLUB_MERGE_INTO) { c.chancesYM = CLUB_MERGE_INTO; changed = true; }
+      // En enero llega la chance gratis de enero, sumada a las de diciembre.
+      if (c.chancesYM === CLUB_MERGE_INTO && cal >= CLUB_MERGE_INTO && String(c.freeChanceYM || '') < CLUB_MERGE_INTO) {
+        c.chances = Math.max(0, Number(c.chances || 0)) + 1;
+        c.freeChanceYM = CLUB_MERGE_INTO;
+        changed = true;
+      }
+      if (c.chancesYM >= ym) return changed;
       c.chancesPrev = { ym: c.chancesYM, n: Math.max(0, Number(c.chances || 0)) };
       c.chances = 1;
-      c.freeChanceYM = ym;
+      c.freeChanceYM = cal;
       c.chancesYM = ym;
       return true;
     }
@@ -412,10 +457,12 @@
       return n;
     }
     // Chances de un socio para el sorteo de un mes.
-    function chancesFor(c, ym) {
+    function chancesFor(c, ymArg) {
       if (!c) return 0;
-      if ((c.chancesYM || localYM(new Date())) === ym) return Math.max(0, Number(c.chances || 0));
-      if (c.chancesPrev && c.chancesPrev.ym === ym) return Math.max(0, Number(c.chancesPrev.n || 0));
+      const ym = clubEffYm(ymArg);
+      const cy = clubEffYm(c.chancesYM || clubCurYm());
+      if (cy === ym) return Math.max(0, Number(c.chances || 0));
+      if (c.chancesPrev && clubEffYm(c.chancesPrev.ym) === ym) return Math.max(0, Number(c.chancesPrev.n || 0));
       return 0;
     }
     // Nombre anterior: ahora la chance gratis la da el cambio de mes.

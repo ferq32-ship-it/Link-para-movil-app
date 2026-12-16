@@ -509,7 +509,7 @@
     function fbAuthStatusText() {
       if (!(config.firebaseUrl || '').trim()) return 'Sin nube configurada (modo local).';
       if (fbAuthConfigured()) return '🔒 Conectado con cuenta segura' + (config.fbEmail ? ' (' + config.fbEmail + ')' : '') + '.';
-      if ((config.firebaseSecret || '').trim()) return '⚠️ Usa la clave secreta antigua (no recomendado). Ingresá con una cuenta de email para más seguridad.';
+      if ((config.firebaseSecret || '').trim() && PASO_LOCAL_TEST) return '⚠️ Usa la clave secreta antigua (solo pruebas).';
       return '⚠️ Sin cuenta: funciona solo si la base está abierta, y eso es inseguro. Configurá email y contraseña.';
     }
 

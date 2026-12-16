@@ -86,8 +86,12 @@
       return '$ ' + Number(num || 0).toLocaleString('es-AR');
     }
 
+    // Para poner un texto dentro de onclick="fn('…')": primero se protege para JavaScript y después para HTML.
+    // (v30: también &, < y >, si no "&#39;" se convertía en una comilla y cortaba el texto.)
     function escAttr(str) {
-      return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+      return String(str == null ? '' : str)
+        .replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n|\r|\u2028|\u2029/g, ' ')
+        .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
     function getLowStockProducts() {

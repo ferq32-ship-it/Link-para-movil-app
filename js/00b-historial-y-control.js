@@ -200,7 +200,7 @@
       const q = [];
       if (fbAuthConfigured()) { if (FB_AUTH.idToken) q.push('auth=' + encodeURIComponent(FB_AUTH.idToken)); }
       else {
-        const secret = (config.firebaseSecret || '').trim();
+        const secret = PASO_LOCAL_TEST ? (config.firebaseSecret || '').trim() : '';   // v30: solo pruebas locales
         if (secret) q.push('auth=' + encodeURIComponent(secret));
       }
       if (extraQuery) q.push(extraQuery);

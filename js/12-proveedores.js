@@ -187,7 +187,7 @@
       const prevSup = supSelect.value;
       const sortedFolders = [...folders].sort((a, b) => a.name.localeCompare(b.name));
 
-      supSelect.innerHTML = sortedFolders.map(f => `<option value="${escAttr(f.name)}">${escapeHtml(f.name)}</option>`).join('');
+      supSelect.innerHTML = sortedFolders.map(f => `<option value="${escapeHtml(f.name)}">${escapeHtml(f.name)}</option>`).join('');
 
       if ((activeFilter.type === 'SUPPLIER' || activeFilter.type === 'SUPPLIER_CAT') && activeFilter.supplier) {
         supSelect.value = activeFilter.supplier;
@@ -209,7 +209,7 @@
 
       const supObj = folders.find(f => f.name === supSelect.value);
       const subs = supObj && supObj.subfolders.length > 0 ? supObj.subfolders : ['General'];
-      subSelect.innerHTML = subs.map(s => `<option value="${escAttr(s)}">${s}</option>`).join('');
+      subSelect.innerHTML = subs.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
     }
 
     function onSupplierSelectChange() {
@@ -354,7 +354,7 @@
               class="input-ctrl"
               style="padding:7px 28px 7px 10px; font-size:0.82rem;"
               placeholder="🔍 Buscar proveedor (ej: coca)..."
-              value="${escAttr(supplierSearchQuery)}"
+              value="${escapeHtml(supplierSearchQuery)}"
               autocomplete="off"
               oninput="onSupplierSearchInput(this.value)"
               onkeydown="onSupplierSearchKeyDown(event)"
@@ -414,7 +414,7 @@
                 ${isSupExpanded ? '▼' : '▶'}
               </button>
               <button class="folder-main-btn" onclick="setFolderFilter('SUPPLIER', '${escAttr(sup)}', '')">
-                <span class="folder-name-trunc">🚚 ${sup}</span>
+                <span class="folder-name-trunc">🚚 ${escapeHtml(sup)}</span>
                 <span class="folder-count">${supProdCount}</span>
               </button>
               <div class="folder-mini-actions">
@@ -432,7 +432,7 @@
               html += `
                 <div class="folder-row folder-sub-row ${isSubActive ? 'active' : ''}">
                   <button class="folder-main-btn" onclick="setFolderFilter('SUPPLIER_CAT', '${escAttr(sup)}', '${escAttr(cat)}')">
-                    <span class="folder-name-trunc">↳ 📂 ${cat}</span>
+                    <span class="folder-name-trunc">↳ 📂 ${escapeHtml(cat)}</span>
                     <span class="folder-count">${subCount}</span>
                   </button>
                   <div class="folder-mini-actions">
@@ -452,7 +452,7 @@
         html += `
           <div class="folder-row ${isCatActive ? 'active' : ''}">
             <button class="folder-main-btn" onclick="setFolderFilter('CATEGORY', '', '${escAttr(cat)}')">
-              <span class="folder-name-trunc">🏷️ ${cat}</span>
+              <span class="folder-name-trunc">🏷️ ${escapeHtml(cat)}</span>
               <span class="folder-count">${categoriesCount[cat]}</span>
             </button>
           </div>

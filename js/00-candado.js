@@ -29,3 +29,38 @@
       showLock(); setTimeout(showLock, 0); setTimeout(showLock, 300);
       throw new Error('Paso: dirección no autorizada');
     }
+
+    /* ---------- v30 · Candado de conexiones (Content-Security-Policy) ----------
+       La caja solo puede conectarse con lo que usa: su propia página, la nube de Paso, el login de Google,
+       la función de Mercado Pago y Telegram. Si alguna vez se colara un programa trucho, no podría mandar
+       datos a otro lado. (GitHub Pages no deja poner cabeceras, por eso va acá: una vez puesta, no se puede aflojar.) */
+    (function pasoSetCsp() {
+      try {
+        if (document.querySelector('meta[http-equiv="Content-Security-Policy"]')) return;
+        const connect = ["'self'", 'https://' + PASO_FB_HOST, 'https://identitytoolkit.googleapis.com', 'https://securetoken.googleapis.com',
+          'https://us-central1-pasominimarket.cloudfunctions.net', 'https://api.telegram.org'];
+        if (PASO_LOCAL_TEST) connect.push('https://demo-default-rtdb.firebaseio.com');
+        const csp = [
+          "default-src 'self'",
+          "script-src 'self' 'unsafe-inline'",
+          "style-src 'self' 'unsafe-inline'",
+          "img-src 'self' data: blob: https://*.mercadopago.com https://*.mlstatic.com",
+          "media-src 'self' data: blob:",
+          "font-src 'self' data:",
+          'connect-src ' + connect.join(' '),
+          "worker-src 'self'",
+          "manifest-src 'self'",
+          "object-src 'none'",
+          "base-uri 'none'",
+          "form-action 'self'"
+        ].join('; ');
+        const m = document.createElement('meta');
+        m.httpEquiv = 'Content-Security-Policy';
+        m.content = csp;
+        (document.head || document.documentElement).prepend(m);
+        window.__pasoCspBlocked = [];
+        document.addEventListener('securitypolicyviolation', e => {
+          try { window.__pasoCspBlocked.push((e.violatedDirective || '') + ' ' + (e.blockedURI || '') + ' @' + (e.sourceFile || '').split('/').pop() + ':' + (e.lineNumber || '')); console.warn('Paso: conexión bloqueada', e.violatedDirective, e.blockedURI); } catch (err) {}
+        });
+      } catch (e) {}
+    })();

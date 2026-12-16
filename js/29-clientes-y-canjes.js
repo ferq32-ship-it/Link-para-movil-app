@@ -328,10 +328,10 @@
       const c = customers.find(x => String(x.dni) === String(dni)); if (!c) return;
       const sp = splitName(c.name);
       openPasoModal('custEditModal', 'Editar socio', `
-        <div class="form-group"><label>Nombre</label><input class="input-ctrl" id="ceFirst" value="${escAttr(c.firstName || sp.first)}"/></div>
-        <div class="form-group"><label>Apellido</label><input class="input-ctrl" id="ceLast" value="${escAttr(c.lastName || sp.last)}"/></div>
-        <div class="form-group"><label>Teléfono</label><input class="input-ctrl" id="cePhone" value="${escAttr(c.phone || '')}"/></div>
-        <div class="form-group"><label>Cumpleaños (DD/MM)</label><input class="input-ctrl" id="ceBday" maxlength="5" value="${escAttr(c.birthday || '')}"/></div>
+        <div class="form-group"><label>Nombre</label><input class="input-ctrl" id="ceFirst" value="${escapeHtml(c.firstName || sp.first)}"/></div>
+        <div class="form-group"><label>Apellido</label><input class="input-ctrl" id="ceLast" value="${escapeHtml(c.lastName || sp.last)}"/></div>
+        <div class="form-group"><label>Teléfono</label><input class="input-ctrl" id="cePhone" value="${escapeHtml(c.phone || '')}"/></div>
+        <div class="form-group"><label>Cumpleaños (DD/MM)</label><input class="input-ctrl" id="ceBday" maxlength="5" value="${escapeHtml(c.birthday || '')}"/></div>
         <button class="btn btn-green btn-lg" type="button" style="width:100%;" onclick="custEditSave('${escAttr(dni)}')">Guardar</button>`, 420);
     }
     function custEditSave(dni) {

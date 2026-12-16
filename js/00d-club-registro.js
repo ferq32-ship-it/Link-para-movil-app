@@ -114,11 +114,20 @@
       };
     }
 
-    async function processClubSignups() {
+    // v30: tope de socios nuevos por QR en una hora (si llega una avalancha, se frena y se avisa al dueño).
+    const CLUB_QR_MAX_PER_HOUR = 40;
+    let clubSignupsPausedUntil = 0, clubSignupsExtra = 0, clubSignupsHeld = 0, clubSignupsWarnedAt = 0;
+    function clubQrAddedLastHour() {
+      const since = Date.now() - 3600000;
+      return customers.filter(c => c && c.registeredViaQr && Date.parse(c.createdAt || 0) >= since).length;
+    }
+
+    async function processClubSignups(force) {
       if (clubSignupsBusy) return 0;
+      if (!force && Date.now() < clubSignupsPausedUntil) return 0;
       if (!(config.firebaseUrl || '').trim() || navigator.onLine === false || document.hidden) return 0;
       // Sin sesión del dueño no se puede leer el buzón (y está bien que sea así).
-      if (!fbAuthConfigured() && !(config.firebaseSecret || '').trim()) return 0;
+      if (!fbAuthConfigured() && !(PASO_LOCAL_TEST && (config.firebaseSecret || '').trim())) return 0;
       clubSignupsBusy = true;
       try {
         if (fbAuthConfigured()) await fbEnsureToken();
@@ -130,17 +139,23 @@
         if (!res.ok) return 0;
         const data = (await res.json()) || {};
         const keys = Object.keys(data);
-        const added = [], updated = [], rejected = [];
+        const added = [], updated = [], rejected = [], held = new Set();
+        let room = Math.max(0, CLUB_QR_MAX_PER_HOUR + clubSignupsExtra - clubQrAddedLastHour());
         keys.forEach(k => {
           const cust = clubSignupToCustomer(data[k]);
           if (!cust) return;                                   // registro inválido: se descarta
           const existing = customers.find(c => String(c.dni) === cust.dni);
+          if (!existing && room <= 0) { held.add(k); return; } // se pasó el tope: queda esperando en el buzón
           if (existing) {
             // Ya es socio: solo se actualizan teléfono y cumpleaños, y solo si el nombre coincide.
             // El nombre nunca se cambia desde el QR.
             if (clubNameKey(existing.name) !== clubNameKey(cust.name)) { rejected.push({ dni: cust.dni, tried: cust.name }); return; }
             const changes = [];
-            if (cust.phone && cust.phone !== String(existing.phone || '')) { changes.push('teléfono ' + (existing.phone || '—') + ' → ' + cust.phone); existing.phone = cust.phone; }
+            // v30: el celular nuevo queda pendiente hasta que la caja lo confirme con el socio adelante.
+            if (cust.phone && cust.phone !== String(existing.phone || '') && cust.phone !== String(existing.pendingPhone || '')) {
+              changes.push('pidió cambiar el teléfono ' + (existing.phone || '—') + ' → ' + cust.phone + ' (falta confirmarlo en la caja)');
+              existing.pendingPhone = cust.phone; existing.pendingPhoneAt = new Date().toISOString();
+            }
             if (cust.birthday && cust.birthday !== String(existing.birthday || '')) { changes.push('cumpleaños ' + (existing.birthday || '—') + ' → ' + cust.birthday); existing.birthday = cust.birthday; }
             if (cust.promoOptIn && !existing.promoOptIn) { existing.promoOptIn = true; changes.push('ahora acepta promociones'); }
             if (changes.length) { existing.updatedViaQrAt = new Date().toISOString(); updated.push({ c: existing, changes }); }
@@ -148,6 +163,7 @@
           }
           customers.unshift(cust);
           added.push(cust);
+          room--;
         });
         // Primero se guarda acá y recién después se vacía el buzón: si algo falla, se reintenta sin perder a nadie.
         if (added.length || updated.length) {
@@ -155,7 +171,17 @@
           pushToCloud();
         }
         for (const k of keys) {
+          if (held.has(k)) continue;
           try { await fetch(fbRawUrl(CLUB_MAILBOX + '/' + encodeURIComponent(k)), { method: 'DELETE' }); } catch (e) {}
+        }
+        clubSignupsHeld = held.size ? Math.max(0, Object.keys(shallow).length - (keys.length - held.size)) : 0;
+        if (held.size) {
+          clubSignupsPausedUntil = Date.now() + 5 * 60000;
+          if (Date.now() - clubSignupsWarnedAt > 6 * 3600000) {
+            clubSignupsWarnedAt = Date.now();
+            notifyOwner('⚠️ Club Paso: llegaron muchos registros por QR en poco tiempo (más de ' + CLUB_QR_MAX_PER_HOUR + ' en una hora). La caja los dejó esperando, sin cargarlos.\nRevisalos en Admin → Clientes y Puntos: podés cargarlos igual o borrarlos.');
+          }
+          try { if (typeof renderQrHeldBox === 'function') renderQrHeldBox(); } catch (e) {}
         }
         if (updated.length) {
           try { refreshAllActiveViews(); } catch (e) {}

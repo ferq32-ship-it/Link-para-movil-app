@@ -58,7 +58,7 @@
       }
       const max = Math.max(1, ...bars.map(b => b.v));
       html += `<div class="bz-card"><div class="bz-h">📊 Ventas por ${bizDays > 31 ? 'semana' : 'día'}</div>
-        <div class="bz-chart" role="img" aria-label="Ventas por ${bizDays > 31 ? 'semana' : 'día'}">${bars.map(b => `<div class="bz-col" title="${escAttr(b.lbl)} · ${formatMoney(b.v)}"><div class="bz-bar" style="height:${Math.max(b.v > 0 ? 3 : 0, Math.round(b.v / max * 100))}%"></div><span>${escapeHtml(b.lbl)}</span></div>`).join('')}</div></div>`;
+        <div class="bz-chart" role="img" aria-label="Ventas por ${bizDays > 31 ? 'semana' : 'día'}">${bars.map(b => `<div class="bz-col" title="${escapeHtml(b.lbl)} · ${formatMoney(b.v)}"><div class="bz-bar" style="height:${Math.max(b.v > 0 ? 3 : 0, Math.round(b.v / max * 100))}%"></div><span>${escapeHtml(b.lbl)}</span></div>`).join('')}</div></div>`;
       // Horas pico y mejor día (con las ventas que tiene este equipo)
       const from = Date.now() - bizDays * 86400000;
       const hours = new Array(12).fill(0), wdays = new Array(7).fill(0); let hTot = 0;

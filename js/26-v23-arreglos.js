@@ -380,7 +380,7 @@
         const counts = {};
         pending.forEach(i => { counts[i.label] = (counts[i.label] || 0) + 1; });
         html += '<div class="mob-card"><div style="font-size:.78rem;color:#a1a1aa;margin-bottom:8px;">' + Object.entries(counts).map(([k, n]) => n + ' · ' + escapeHtml(k)).join(' — ') + '</div>' +
-          pending.slice(0, 30).map(i => `<div class="rev-row" data-rev="${escAttr(i.key)}" style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #27272a;align-items:flex-start;">
+          pending.slice(0, 30).map(i => `<div class="rev-row" data-rev="${escapeHtml(i.key)}" style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid #27272a;align-items:flex-start;">
             <div style="min-width:0;flex:1;"><span class="badge badge-low">${escapeHtml(i.label)}</span>${i.amount ? ` <strong style="white-space:nowrap;">${formatMoney(i.amount)}</strong>` : ''}
               <div style="font-size:.82rem;margin-top:3px;overflow-wrap:anywhere;">${escapeHtml(i.detail)}</div>
               <div style="font-size:.72rem;color:#a1a1aa;">🕒 ${i.when.dateStr && i.when.dateStr !== todayStr ? escapeHtml(i.when.dateStr) + ' ' : ''}${escapeHtml(i.when.timeStr || '')}${i.who ? ' · 👤 ' + escapeHtml(i.who) : ''}${i.when.device ? ' · ' + escapeHtml(i.when.device) : ''}</div></div>

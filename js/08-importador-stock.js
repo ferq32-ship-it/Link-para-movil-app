@@ -54,8 +54,8 @@
           ${f('ldStock', 'Stock (unidades)', 'type="number" min="0" step="1" inputmode="numeric"')}
           ${f('ldMin', 'Stock mínimo', 'type="number" min="0" step="1" inputmode="numeric" value="5" onkeydown="if(event.key===\'Enter\'){event.preventDefault(); loaderSave();}"')}
         </div>
-        <datalist id="ldSupList">${sup.map(s => `<option value="${escAttr(s)}"></option>`).join('')}</datalist>
-        <datalist id="ldCatList">${cats.map(s => `<option value="${escAttr(s)}"></option>`).join('')}</datalist>
+        <datalist id="ldSupList">${sup.map(s => `<option value="${escapeHtml(s)}"></option>`).join('')}</datalist>
+        <datalist id="ldCatList">${cats.map(s => `<option value="${escapeHtml(s)}"></option>`).join('')}</datalist>
         <button class="btn btn-green btn-lg" type="button" style="width:100%; margin-top:12px;" onclick="loaderSave()">✓ Guardar y siguiente</button>
         <div id="ldCounter" style="font-size:.78rem; color:#a1a1aa; margin-top:8px; text-align:center;">${loaderSessionCount ? 'Cargados en esta sesión: ' + loaderSessionCount : ''}</div>`;
     }

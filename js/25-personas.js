@@ -242,7 +242,7 @@
       const list = peopleList();
       const card = 'background:#050505; border:1px solid #27272a; border-radius:12px; padding:10px 12px; margin-bottom:8px;';
       const rows = list.map(p => `
-        <div style="${card}" data-person="${escAttr(p.id)}">
+        <div style="${card}" data-person="${escapeHtml(p.id)}">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
             <div style="min-width:0;"><b style="font-size:0.98rem;">${escapeHtml(p.name)}</b> <span style="color:#a1a1aa; font-size:0.82rem;">· ${escapeHtml(PERSON_ROLES[p.role] || 'Cajera/o')}</span>
               ${p.mustChange ? '<div style="color:#fbbf24; font-size:0.78rem;">Tiene un código provisorio: lo cambia la próxima vez que entra.</div>' : ''}</div>

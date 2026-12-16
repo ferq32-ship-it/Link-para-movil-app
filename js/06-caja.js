@@ -22,7 +22,7 @@
 
       const supSel = document.getElementById('qnbSupplier');
       const sortedFolders = [...folders].sort((a, b) => a.name.localeCompare(b.name));
-      supSel.innerHTML = sortedFolders.map(f => `<option value="${escAttr(f.name)}">${escapeHtml(f.name)}</option>`).join('');
+      supSel.innerHTML = sortedFolders.map(f => `<option value="${escapeHtml(f.name)}">${escapeHtml(f.name)}</option>`).join('');
       populateQuickSubfolders();
 
       document.getElementById('quickNewBarcodeModal').classList.add('open');
@@ -35,7 +35,7 @@
       if (!supSel || !subSel) return;
       const supObj = folders.find(f => f.name === supSel.value);
       const subs = supObj && supObj.subfolders.length > 0 ? supObj.subfolders : ['General'];
-      subSel.innerHTML = subs.map(s => `<option value="${escAttr(s)}">${s}</option>`).join('');
+      subSel.innerHTML = subs.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
     }
 
     function saveQuickNewBarcode(openLabel = false) {

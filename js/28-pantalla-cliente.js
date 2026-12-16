@@ -363,9 +363,9 @@
           </div>
           <div class="pm-sub" id="animSpace" style="margin:-4px 0 12px;">💾 Animaciones: ${animKb(animsBytes())} de ${animKb(ANIM_MAX_TOTAL)}</div>
           ${list.length ? list.map(r => `
-            <div class="anim-card" data-anim="${escAttr(r.id)}">
+            <div class="anim-card" data-anim="${escapeHtml(r.id)}">
               <div style="display:flex; gap:10px; align-items:center;">
-                <canvas class="anim-thumb" width="160" height="90" data-prev="${escAttr(r.id)}"></canvas>
+                <canvas class="anim-thumb" width="160" height="90" data-prev="${escapeHtml(r.id)}"></canvas>
                 <div style="flex:1; min-width:0;">
                   <label class="anim-switch"><input type="checkbox" ${r.on !== false ? 'checked' : ''} onchange="animSet('${escAttr(r.id)}','on',this.checked)"/> <b>${escapeHtml(r.name || 'Animación')}</b></label>
                   <div class="anim-grid">
@@ -382,7 +382,7 @@
                   <label>Desde el día <input class="input-ctrl" type="date" value="${escAttr(r.dateFrom || '')}" onchange="animSet('${escAttr(r.id)}','dateFrom',this.value)"/></label>
                   <label>Hasta el día <input class="input-ctrl" type="date" value="${escAttr(r.dateTo || '')}" onchange="animSet('${escAttr(r.id)}','dateTo',this.value)"/></label>
                 </div>
-                <div class="anim-days" data-days="${escAttr(r.id)}">${dayChips(r)}</div>
+                <div class="anim-days" data-days="${escapeHtml(r.id)}">${dayChips(r)}</div>
               </details>
               <div style="display:flex; gap:8px; margin-top:8px;">
                 <button class="btn" type="button" onclick="animPreview('${escAttr(r.id)}')">▶ Ver</button>

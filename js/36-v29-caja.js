@@ -12,7 +12,7 @@
        10) Carpetas parejas: sugerencias al crear y unificar parecidas
        11) Copia completa una vez por mes en la carpeta de la PC
        ========================================================= */
-    const PASO_BUILD = 'paso-pos-v29';
+    const PASO_BUILD = 'paso-pos-v30';
     const V29_CUSTOMER = /[?&]screen=cliente/.test(location.search);
 
     function v29Norm(s) {

@@ -12,7 +12,8 @@
       if (fbAuthConfigured()) {
         if (FB_AUTH.idToken) query = '?auth=' + encodeURIComponent(FB_AUTH.idToken);
       } else {
-        const secret = (config.firebaseSecret || '').trim();
+        // v30: la clave secreta vieja ya no se usa (era una llave maestra guardada en el navegador); solo queda para las pruebas locales.
+        const secret = PASO_LOCAL_TEST ? (config.firebaseSecret || '').trim() : '';
         if (secret) query = '?auth=' + encodeURIComponent(secret);
       }
       return `${base}${SYNC_ROOT}${sub}.json` + query;

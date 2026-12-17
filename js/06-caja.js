@@ -69,7 +69,7 @@
         labelPrice: price,
         updatedAt: Date.now()
       });
-      notifyOwner(`🆕 Producto cargado desde la caja\n${name}\nCódigo: ${code}\nPrecio: ${formatMoney(price)} · Stock: ${stock}\n\nRevisalo en la Vista Dueño (Para revisar hoy).`);
+      notifyOwner(`🆕 Producto cargado desde la caja\n${name}\nCódigo: ${code}\nPrecio: ${formatMoney(price)} · Stock: ${stock}\n\nRevisalo en Admin → Control del día (Para revisar hoy).`);
       deletedProductCodes = deletedProductCodes.filter(x => String(x && typeof x === 'object' ? x.code : x) !== String(code));
       saveData(KEYS.DELETED_PRODUCTS, deletedProductCodes);
       syncFoldersFromProducts();

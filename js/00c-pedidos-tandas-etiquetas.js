@@ -227,8 +227,8 @@
       if (o.payShort > 0) diffs.push('⚠️ Faltó pagar ' + formatMoney(o.payShort));
       const onlyMoney = o.items.every(it => Number(it.receivedQty) === Number(it.qty));
       const msg = (diffs.length && !onlyMoney)
-        ? `📦 Recepción de ${o.supplier}: hay diferencias\n${diffs.join('\n')}\n\nEntrá a la Vista Dueño → Pedidos para revisarla y aceptarla.`
-        : `📦 Recepción de ${o.supplier}: llegó todo bien (${o.items.length} productos).` + (diffs.length ? '\n' + diffs.join('\n') : '') + `\n\nEntrá a la Vista Dueño → Pedidos para aceptarla y sumar el stock.`;
+        ? `📦 Recepción de ${o.supplier}: hay diferencias\n${diffs.join('\n')}\n\nEntrá a Admin → Control del día para revisarla y aceptarla.`
+        : `📦 Recepción de ${o.supplier}: llegó todo bien (${o.items.length} productos).` + (diffs.length ? '\n' + diffs.join('\n') : '') + `\n\nEntrá a Admin → Control del día para aceptarla y sumar el stock.`;
       notifyOwner(msg);
       showToast(diffs.length ? '📨 Recepción enviada con diferencias' : '✓ Recepción enviada');
       renderOrdersEverywhere();

@@ -51,6 +51,9 @@
 <button class="btn btn-amber" id="arqueoPendingBtn" onclick="openSurpriseCountNow()" style="display:none;" title="El dueño pidió contar el efectivo del cajón: hacelo cuando puedas">
           💰 Arqueo pedido
         </button>
+<button class="btn btn-amber" id="buzonPendingBtn" onclick="openBuzonNow()" style="display:none;" title="Hay bastante efectivo en la caja: guardá una parte en el buzón cuando puedas">
+          💰 Guardar en el buzón
+        </button>
 <div class="sync-pill" id="syncStatusPill" onclick="manualSyncNow()" title="Estado de conexión con la nube">
           💻 Modo Local
         </div>
@@ -703,6 +706,7 @@
 <button class="btn btn-amber" onclick="openBatchManager()" type="button">🥪 Tandas con vencimiento</button>
 <button class="btn btn-mp" onclick="openTimedDiscountModal()" type="button">⏰ Descuento por tiempo</button>
 <button class="btn" onclick="openCombosModal()" style="border-color:#8b5cf6; color:#c4b5fd;" type="button">🎁 Combos / Packs</button>
+<button class="btn btn-amber" onclick="openPromoAnimModal()" type="button" title="Pedirle a Claude una animación de un combo o de un descuento, para estados e historias">📣 Animación para estados</button>
 <button class="btn btn-green" onclick="exportCatalogForWhatsapp()" type="button">📤 Exportar catálogo WhatsApp</button>
 </div>
 </details>

@@ -106,7 +106,7 @@
 
     /* ---------- Barra de arriba: en el celu, "☰ Más" ---------- */
     // Botones que van dentro de "☰ Más" en el celu; los que aparecen solos cuentan como pendientes.
-    const TOP_PENDING_IDS = ['ordersToReceiveBtn', 'labelsPendingBtn', 'welcomePendingBtn', 'winnersPendingBtn', 'arqueoPendingBtn', 'btnHeldSales'];
+    const TOP_PENDING_IDS = ['ordersToReceiveBtn', 'labelsPendingBtn', 'welcomePendingBtn', 'winnersPendingBtn', 'arqueoPendingBtn', 'buzonPendingBtn', 'btnHeldSales'];
     function topActionButtons() {
       const bar = document.querySelector('#cashierView .topbar-actions');
       if (!bar) return [];

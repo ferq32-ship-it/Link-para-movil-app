@@ -64,7 +64,7 @@
       if ((raffle.length || fid) && !(plan.p1 && plan.p2 && plan.p3 && plan.fid)) lines.push('', '⚠️ Faltaban premios de ' + clubMonthLabel(ym) + ': cargalos en la lista de ganadores (Admin → Clientes y Puntos).');
       if (raffle.length || fid) lines.push('', 'La cajera los ve en el botón 🏆 Ganadores para avisarles y entregar el premio.');
       const nextYm = nextYmOf(ym);
-      if (!prizesComplete(nextYm)) lines.push('', '📌 Cargá los premios de ' + clubMonthLabel(nextYm) + ' (Admin → Clientes y Puntos, o en la Vista Dueño).');
+      if (!prizesComplete(nextYm)) lines.push('', '📌 Cargá los premios de ' + clubMonthLabel(nextYm) + ' (Admin → Clientes y Puntos, o en Admin → Control del día).');
       notifyOwner(lines.join('\n'));
       try { renderClubMonthUi(); } catch (e) {}
       return { raffle, fid };
@@ -188,7 +188,7 @@
     }
     let prizesReminderBusy = false;
     function sendPrizesReminder(ym) {
-      notifyOwner('📌 Faltan los premios de ' + clubMonthLabel(ym) + ' del Club Paso (' + missingPrizesText(ym) + ').\nCargalos en Admin → Clientes y Puntos o en la Vista Dueño, y copiá el texto para las historias.');
+      notifyOwner('📌 Faltan los premios de ' + clubMonthLabel(ym) + ' del Club Paso (' + missingPrizesText(ym) + ').\nCargalos en Admin → Clientes y Puntos o en Admin → Control del día, y copiá el texto para las historias.');
     }
 
     /* ---------- Cartel para la cajera ---------- */

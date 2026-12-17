@@ -112,7 +112,10 @@
               <strong style="font-size:0.86rem;">${escapeHtml(p.name)}</strong>
               <div style="font-size:0.76rem; color:#38bdf8;">-${p.timedDiscount.percent}% · ${formatMoney(p.timedDiscount.promoPrice)} (antes ${formatMoney(p.price)}) · Quedan ${minsLeft} min</div>
             </div>
-            <button class="btn btn-red" style="padding:4px 8px; font-size:0.75rem;" onclick="removeTimedDiscount('${escAttr(p.code)}')">Quitar</button>
+            <div style="display:flex; gap:6px; flex-shrink:0;">
+              <button class="btn btn-amber" style="padding:4px 8px; font-size:0.75rem;" title="Pedir animación para estados" onclick="openPromoAnim('desc','${escAttr(p.code)}')">📣</button>
+              <button class="btn btn-red" style="padding:4px 8px; font-size:0.75rem;" onclick="removeTimedDiscount('${escAttr(p.code)}')">Quitar</button>
+            </div>
           </div>
         `;
       }).join('');
@@ -357,7 +360,10 @@
             <strong style="font-size:0.86rem; color:#c4b5fd;">${escapeHtml(c.name)} — ${formatMoney(c.comboPrice)}</strong>
             <div style="font-size:0.76rem; color:#a1a1aa;">${c.items.map(i => `${i.qty}x ${escapeHtml(i.name)}`).join(' + ')}</div>
           </div>
-          <button class="btn btn-red" style="padding:4px 8px; font-size:0.75rem;" onclick="deleteCombo('${escAttr(c.id)}')">✕</button>
+          <div style="display:flex; gap:6px; flex-shrink:0;">
+            <button class="btn btn-amber" style="padding:4px 8px; font-size:0.75rem;" title="Pedir animación para estados" onclick="openPromoAnim('combo','${escAttr(c.id)}')">📣</button>
+            <button class="btn btn-red" style="padding:4px 8px; font-size:0.75rem;" onclick="deleteCombo('${escAttr(c.id)}')">✕</button>
+          </div>
         </div>
       `).join('');
     }

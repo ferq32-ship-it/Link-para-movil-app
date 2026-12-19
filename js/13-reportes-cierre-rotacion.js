@@ -581,18 +581,21 @@
       let red=0,yellow=0,green=0,missing=0;
       const rows=products.map(p=>{
         const cost=Math.max(0,Number(p.purchaseCost||0)), price=Math.max(0,Number(p.price||0));
-        const profit=price-cost, margin=price>0&&cost>0?profit/price*100:null;
+        const profit=price-cost, margin=price>0&&cost>0?profit/cost*100:null;   // v32: recargo sobre el costo
         let status='Sin costo', color='#a1a1aa', suggested=0;
         if(margin===null){missing++;}
-        else if(margin<20){red++;status='Revisar urgente';color='#f87171';}
-        else if(margin<=30){yellow++;status='Conviene revisar';color='#fbbf24';}
+        else if(Math.round(margin*1e6)/1e6<25){red++;status='Revisar urgente';color='#f87171';}
+        else if(Math.round(margin*1e6)/1e6<=Math.round(3e8/7)/1e6){yellow++;status='Conviene revisar';color='#fbbf24';}
         else {green++;status='Correcto';color='#34d399';}
-        const prior=Number(p.previousMarginTarget || (price>0&&cost>0?margin:null));
-        if(cost>0 && prior!==null && prior<100) suggested=Math.ceil(cost/(1-prior/100));
+        // v32: sugerido = costo + el recargo que corresponde (producto, marca o carpeta); si no hay, el margen viejo guardado.
+        const mk=(typeof v32MarkupOf==='function')?v32MarkupOf(p,{noCurrent:true}):null;
+        const prior=Number(p.previousMarginTarget);
+        if(cost>0 && mk) suggested=v32Price(cost,mk.pct);
+        else if(cost>0 && p.previousMarginTarget!=null && prior>0 && prior<100) suggested=roundPrice(cost/(1-prior/100),10);
         return {p,cost,price,profit,margin,status,color,suggested};
       }).sort((a,b)=> (a.margin===null?1:0)-(b.margin===null?1:0) || (a.margin??999)-(b.margin??999));
       const summary=document.getElementById('profitabilitySummary'); if(summary) summary.textContent=`${red} críticos · ${yellow} revisar · ${missing} sin costo`;
-      const alerts=document.getElementById('profitabilityAlerts'); if(alerts) alerts.innerHTML=[['🔴 Margen bajo',red,'#7f1d1d'],['🟡 Para revisar',yellow,'#78350f'],['🟢 Correctos',green,'#064e3b'],['⚪ Sin costo',missing,'#27272a']].map(a=>`<div class="ranking-card" style="padding:10px;background:${a[2]};"><div style="font-size:.75rem;color:#e5e7eb;">${a[0]}</div><div style="font-size:1.35rem;font-weight:800;">${a[1]}</div></div>`).join('');
+      const alerts=document.getElementById('profitabilityAlerts'); if(alerts) alerts.innerHTML=[['🔴 Recargo bajo',red,'#7f1d1d'],['🟡 Para revisar',yellow,'#78350f'],['🟢 Correctos',green,'#064e3b'],['⚪ Sin costo',missing,'#27272a']].map(a=>`<div class="ranking-card" style="padding:10px;background:${a[2]};"><div style="font-size:.75rem;color:#e5e7eb;">${a[0]}</div><div style="font-size:1.35rem;font-weight:800;">${a[1]}</div></div>`).join('');
       host.innerHTML=rows.map(r=>`<tr><td><b>${restockEscape(r.p.name||'')}</b><div style="font-size:.7rem;color:#a1a1aa;">${restockEscape(r.p.code||'')}</div></td><td>${restockEscape(r.p.supplier||'Sin proveedor')}</td><td>${r.cost?formatMoney(r.cost):'No cargado'}</td><td>${formatMoney(r.price)}</td><td>${r.cost?formatMoney(r.profit):'—'}</td><td>${r.margin===null?'—':r.margin.toFixed(1)+'%'}</td><td style="font-weight:700;color:${r.color};">${r.status}</td><td>${r.suggested?`<b>${formatMoney(r.suggested)}</b><div><button data-code="${restockEscape(r.p.code)}" class="btn" style="font-size:.68rem;padding:4px 7px;margin-top:4px;" onclick="applySuggestedSalePrice(this.dataset.code,${r.suggested})">Aplicar</button></div>`:'—'}</td></tr>`).join('');
     }
 

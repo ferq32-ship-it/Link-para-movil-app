@@ -18,7 +18,7 @@
         '19-club-mes.js', '20-espera-y-ultimo.js', '21-seguridad.js', '22-productos-celu.js',
         '23-admin-menu.js', '24-control-dia-y-barra.js', '25-personas.js', '26-v23-arreglos.js',
         '27-pixel-motor.js', '28-pantalla-cliente.js', '29-clientes-y-canjes.js', '30-resumen-negocio.js',
-        '31-v24-compra.js', '32-v25-admin.js', '33-v26-caja.js', '34-v27-caja.js', '35-v28-caja.js', '36-v29-caja.js', '37-v30-caja.js', '38-v31-caja.js'
+        '31-v24-compra.js', '32-v25-admin.js', '33-v26-caja.js', '34-v27-caja.js', '35-v28-caja.js', '36-v29-caja.js', '37-v30-caja.js', '38-v31-caja.js', '39-v32-precios.js'
       ];
       const DB_NAME = 'paso_pos_db';
       const DB_VERSION = 2;   // v28: + 'files' (acceso a la carpeta de las copias)

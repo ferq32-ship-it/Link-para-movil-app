@@ -26,8 +26,10 @@
     }
     function bizMarginInfo(p) {
       const cost = Math.max(0, Number(p.purchaseCost || 0)), price = Math.max(0, Number(p.price || 0));
-      const margin = price > 0 && cost > 0 ? (price - cost) / price * 100 : null;
-      const k = margin === null ? 'none' : (margin < 20 ? 'red' : (margin <= 30 ? 'yellow' : 'green'));
+      // v32: recargo sobre el costo. Los cortes 25 % y 42,9 % equivalen a los de antes (20 % y 30 % sobre la venta).
+      const margin = price > 0 && cost > 0 ? (price - cost) / cost * 100 : null;
+      const mr = margin === null ? null : Math.round(margin * 1e6) / 1e6;   // sin errores de coma flotante justo en el límite
+      const k = mr === null ? 'none' : (mr < 25 ? 'red' : (mr <= Math.round(3e8 / 7) / 1e6 ? 'yellow' : 'green'));
       return { cost, price, margin, k };
     }
     function bizHtml() {
@@ -89,11 +91,11 @@
       // Costos y ganancia (fila de contadores que filtran)
       const infos = products.filter(p => p && !p.deleted).map(p => ({ p, ...bizMarginInfo(p) }));
       const cnt = k => infos.filter(x => x.k === k).length;
-      const chips = [['red', '🔴', 'Margen bajo'], ['yellow', '🟡', 'Para revisar'], ['green', '🟢', 'Correctos'], ['none', '⚪', 'Sin costo']];
+      const chips = [['red', '🔴', 'Recargo bajo'], ['yellow', '🟡', 'Para revisar'], ['green', '🟢', 'Correctos'], ['none', '⚪', 'Sin costo']];
       const fl = bizCostFilter ? infos.filter(x => x.k === bizCostFilter).sort((a, b) => (a.margin ?? 999) - (b.margin ?? 999)) : [];
       html += `<div class="bz-card"><div class="bz-h">💰 Costos y ganancia</div>
         <div class="bz-chips">${chips.map(([k, e, l]) => `<button type="button" class="btn bz-chip ${bizCostFilter === k ? 'btn-white' : ''}" onclick="bizSetCost('${k}')" title="${l}" aria-label="${l}: ${cnt(k)}">${e} ${cnt(k)}</button>`).join('')}</div>
-        ${bizCostFilter ? `<div class="pm-sub" style="margin:6px 0;">${chips.find(c => c[0] === bizCostFilter)[2]}:</div>` + (fl.length ? fl.slice(0, window.__bizAllCost ? 999 : 8).map(x => `<div class="bz-top"><div><b>${escapeHtml(x.p.name)}</b><div class="pm-sub">${x.k === 'none' ? 'precio ' + formatMoney(x.price) : `costo ${formatMoney(x.cost)} · precio ${formatMoney(x.price)} · margen ${x.margin.toFixed(0)}%`}</div></div>${x.k === 'none' ? `<button class="btn btn-amber" type="button" onclick="bizLoadCost('${escAttr(x.p.code)}')">Cargar costo</button>` : ''}</div>`).join('') + (fl.length > 8 && !window.__bizAllCost ? `<button class="btn" type="button" style="width:100%; margin-top:6px;" onclick="window.__bizAllCost=true; renderBizV23()">Ver los ${fl.length}</button>` : '') : '<div class="pm-sub">Ninguno.</div>') : '<div class="pm-sub" style="margin-top:6px;">Tocá un contador para ver esos productos.</div>'}
+        ${bizCostFilter ? `<div class="pm-sub" style="margin:6px 0;">${chips.find(c => c[0] === bizCostFilter)[2]}:</div>` + (fl.length ? fl.slice(0, window.__bizAllCost ? 999 : 8).map(x => `<div class="bz-top"><div><b>${escapeHtml(x.p.name)}</b><div class="pm-sub">${x.k === 'none' ? 'precio ' + formatMoney(x.price) : `costo ${formatMoney(x.cost)} · precio ${formatMoney(x.price)} · recargo ${x.margin.toFixed(0)}%`}</div></div>${x.k === 'none' ? `<button class="btn btn-amber" type="button" onclick="bizLoadCost('${escAttr(x.p.code)}')">Cargar costo</button>` : ''}</div>`).join('') + (fl.length > 8 && !window.__bizAllCost ? `<button class="btn" type="button" style="width:100%; margin-top:6px;" onclick="window.__bizAllCost=true; renderBizV23()">Ver los ${fl.length}</button>` : '') : '<div class="pm-sub">Ninguno.</div>') : '<div class="pm-sub" style="margin-top:6px;">Tocá un contador para ver esos productos.</div>'}
       </div>`;
       // Sin ventas en el período (plegado)
       const sold = new Set(Object.keys(cur.items));

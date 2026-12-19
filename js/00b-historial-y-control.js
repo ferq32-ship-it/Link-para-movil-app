@@ -601,7 +601,7 @@
       }
       const rev = typeof productsToReview === 'function' ? productsToReview() : [];
       if (rev.length) {
-        html += `<div class="mob-card"><strong style="color:#fbbf24;">🆕 Cargados desde la caja (${rev.length})</strong>` + rev.slice(0, 8).map(p => `
+        html += `<div class="mob-card"><strong style="color:#fbbf24;">🆕 Cargados o unidos desde la caja (${rev.length})</strong>` + rev.slice(0, 8).map(p => `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-top:1px solid #27272a;">
             <div style="min-width:0;"><div style="font-weight:600; font-size:0.88rem;">${escapeHtml(p.name)}</div><div style="font-size:0.72rem; color:#a1a1aa;">${escapeHtml(String(p.code))} · ${formatMoney(p.price)} · stock ${Number(p.stock || 0)}</div></div>
             <button class="btn btn-green" style="padding:5px 9px; font-size:0.76rem;" onclick="markProductReviewed('${escAttr(String(p.code))}')">OK</button>

@@ -12,7 +12,7 @@
        10) Carpetas parejas: sugerencias al crear y unificar parecidas
        11) Copia completa una vez por mes en la carpeta de la PC
        ========================================================= */
-    const PASO_BUILD = 'paso-pos-v31';
+    const PASO_BUILD = 'paso-pos-v32';
     const V29_CUSTOMER = /[?&]screen=cliente/.test(location.search);
 
     function v29Norm(s) {
@@ -905,8 +905,8 @@
         ['Descargado', new Date().toLocaleString('es-AR')]
       ], money: [1] });
       const prodRows = Array.from(prod.values()).sort((a, b) => b.rev - a.rev);
-      sheets.push({ name: 'Productos', cols: [16, 38, 22, 22, 10, 14, 14, 10], header: ['Código', 'Producto', 'Proveedor', 'Categoría', 'Unidades', 'Vendido $', 'Ganancia $', 'Margen %'],
-        rows: prodRows.map(r => [r.code, r.name, r.sup, r.cat, r.q, Math.round(r.rev), gain(r), r.costKnown > 0 && r.rev > 0 ? Math.round((r.costKnown - r.cost) / r.costKnown * 100) : '']), money: [5, 6] });
+      sheets.push({ name: 'Productos', cols: [16, 38, 22, 22, 10, 14, 14, 10], header: ['Código', 'Producto', 'Proveedor', 'Categoría', 'Unidades', 'Vendido $', 'Ganancia $', 'Recargo %'],
+        rows: prodRows.map(r => [r.code, r.name, r.sup, r.cat, r.q, Math.round(r.rev), gain(r), r.costKnown > 0 && r.cost > 0 ? Math.round((r.costKnown - r.cost) / r.cost * 100) : '']), money: [5, 6] });
       const catRows = Array.from(cats.values()).sort((a, b) => b.rev - a.rev);
       sheets.push({ name: 'Categorías', cols: [28, 10, 14, 14, 10], header: ['Categoría (todos los proveedores)', 'Unidades', 'Vendido $', 'Ganancia $', '% del total'],
         rows: catRows.map(r => [r.cat, r.q, Math.round(r.rev), gain(r), tot > 0 ? Math.round(r.rev / tot * 1000) / 10 : 0]), money: [2, 3] });

@@ -610,7 +610,9 @@
 
     function roundPrice(val, step) {
       if (!step || step <= 0) return Math.round(val);
-      return Math.ceil(Number(val) / step) * step;
+      // v32: se redondea primero a centavos (1000 × 1,1 da 1100,0000000002 y subía a $1.110).
+      const v = Math.round(Number(val) * 100) / 100;
+      return Math.ceil(v / step - 1e-9) * step;
     }
 
     function applyBulkIncrease(mode) {

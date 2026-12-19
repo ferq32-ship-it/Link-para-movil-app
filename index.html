@@ -696,7 +696,7 @@
 <!-- v20: Productos y Stock pensado para el celular -->
 <div id="pmTop">
 <div class="pm-row"><input class="input-ctrl" id="pmSearch" placeholder="🔍 Buscar o escanear (nombre o código)" oninput="pmOnSearch()" onkeydown="if(event.key==='Enter') pmSearchEnter()" style="flex:1; min-width:0;"/><button class="btn btn-amber" onclick="pmScanToSearch()" title="Escanear con la cámara" type="button">📷</button></div>
-<div class="pm-row pm-main-btns"><button class="btn btn-white" onclick="pmOpenNew()" type="button">＋ Nuevo</button><button class="btn btn-amber" onclick="pmOpenPrices()" type="button">💲 Precios</button><button class="btn btn-green" onclick="pmOpenLoad()" type="button">📥 Cargar mercadería</button><button class="btn" onclick="printPriceList()" type="button">🖨️ Lista de precios</button></div><div id="priceListWarn"></div>
+<div class="pm-row pm-main-btns"><button class="btn btn-white" onclick="pmOpenNew()" type="button">＋ Nuevo</button><button class="btn btn-amber" onclick="pmOpenPrices()" type="button">💲 Precios</button><button class="btn btn-green" onclick="pmOpenLoad()" type="button">📥 Cargar mercadería</button><button class="btn" onclick="printPriceList()" type="button">🖨️ Lista de precios</button><button class="btn btn-amber" onclick="v32OpenList()" type="button" title="Pegar la listita que arma Claude con la lista de precios o la factura del proveedor">📄 Lista del proveedor</button></div><div id="priceListWarn"></div>
 <div id="pmFilters"></div>
 <div id="pmCards"></div>
 <details id="pmTools" style="margin-top:12px; background:#050505; border:1px solid #27272a; border-radius:12px; padding:10px 12px;">
@@ -708,6 +708,7 @@
 <button class="btn" onclick="openCombosModal()" style="border-color:#8b5cf6; color:#c4b5fd;" type="button">🎁 Combos / Packs</button>
 <button class="btn btn-amber" onclick="openPromoAnimModal()" type="button" title="Pedirle a Claude una animación de un combo o de un descuento, para estados e historias">📣 Animación para estados</button>
 <button class="btn btn-green" onclick="exportCatalogForWhatsapp()" type="button">📤 Exportar catálogo WhatsApp</button>
+<button class="btn" onclick="v32DownloadCatalog()" type="button" title="Planilla con todos los productos: código, proveedor, rubro, marca, precio, costo, recargo, bulto">⬇ Descargar lista completa</button>
 </div>
 </details>
 </div>
@@ -973,8 +974,8 @@
 <div style="background:#111827;border:1px solid #374151;border-radius:12px;padding:14px;margin-bottom:14px;">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><div><h3 style="margin:0;color:#fff;">💰 Costos y rentabilidad</h3><div style="font-size:.78rem;color:#a1a1aa;margin-top:4px;">El costo de compra se guarda por producto. Las sugerencias nunca cambian el precio sin tu autorización.</div></div><span class="badge badge-folder" id="profitabilitySummary">Calculando…</span></div>
 <div id="profitabilityAlerts" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-bottom:12px;"></div>
-<div style="overflow-x:auto;"><table style="width:100%;min-width:760px;"><thead><tr><th>Producto</th><th>Proveedor</th><th>Costo compra</th><th>Precio venta</th><th>Ganancia/un.</th><th>Margen</th><th>Estado</th><th>Sugerido</th></tr></thead><tbody id="profitabilityBody"></tbody></table></div>
-<div style="font-size:.75rem;color:#a1a1aa;margin-top:9px;line-height:1.45;">Margen = (precio de venta − costo de compra) ÷ precio de venta. Referencia visual inicial: rojo &lt; 20 %, amarillo de 20 % a 30 %, verde &gt; 30 %. Los productos sin costo cargado quedan pendientes de revisión.</div>
+<div style="overflow-x:auto;"><table style="width:100%;min-width:760px;"><thead><tr><th>Producto</th><th>Proveedor</th><th>Costo compra</th><th>Precio venta</th><th>Ganancia/un.</th><th>Recargo</th><th>Estado</th><th>Sugerido</th></tr></thead><tbody id="profitabilityBody"></tbody></table></div>
+<div style="font-size:.75rem;color:#a1a1aa;margin-top:9px;line-height:1.45;">Recargo = (precio de venta − costo de compra) ÷ costo de compra. Rojo &lt; 25 %, amarillo de 25 % a 43 %, verde &gt; 43 % (los mismos cortes de antes, que eran 20 % y 30 % sobre la venta). El sugerido usa el recargo de la carpeta, de la marca o el propio del producto. Los productos sin costo cargado quedan pendientes de revisión.</div>
 </div>
 </div>
 <!-- TAB: INTELLIGENT RESTOCK (MOBILE ADMIN) -->

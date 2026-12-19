@@ -307,7 +307,7 @@
       const newCost = pmPrice.what === 'venta' || !pct ? cost : Math.round(cost * f * 100) / 100;
       return { price, cost, newPrice, newCost };
     }
-    function pmMargin(price, cost) { return price > 0 && cost > 0 ? Math.round(((price - cost) / price) * 100) : null; }
+    function pmMargin(price, cost) { return price > 0 && cost > 0 ? Math.round(((price - cost) / cost) * 100) : null; }   // v32: recargo sobre el costo
     function pmRenderPrices() {
       const body = document.getElementById('pmPriceBody');
       if (!body) return;
@@ -321,7 +321,7 @@
         let detail = '';
         if (pmPrice.what !== 'costo') detail += `venta ${formatMoney(v.price)} → <b>${formatMoney(v.newPrice)}</b>`;
         if (pmPrice.what !== 'venta') detail += `${detail ? '<br>' : ''}costo ${formatMoney(v.cost)} → <b>${formatMoney(v.newCost)}</b>`;
-        if (pmPrice.what === 'costo') { const a = pmMargin(v.price, v.cost), b = pmMargin(v.price, v.newCost); if (a !== null && b !== null) detail += ` <span style="color:${b < a ? '#fca5a5' : '#a1a1aa'};">· ganancia ${a}% → ${b}%</span>`; }
+        if (pmPrice.what === 'costo') { const a = pmMargin(v.price, v.cost), b = pmMargin(v.price, v.newCost); if (a !== null && b !== null) detail += ` <span style="color:${b < a ? '#fca5a5' : '#a1a1aa'};">· recargo ${a}% → ${b}%</span>`; }
         return `<label class="pm-prow${off ? ' off' : ''}"><input type="checkbox" ${off ? '' : 'checked'} onchange="pmTogglePrice('${escAttr(p.code)}', this.checked)"/><div><div>${escapeHtml(p.name)}${off ? ' <span style="color:#a1a1aa;">(no cambia)</span>' : ''}</div><div class="pm-sub">${detail}</div></div></label>`;
       }).join('');
       body.innerHTML = `

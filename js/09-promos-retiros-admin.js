@@ -17,13 +17,13 @@
     }
 
     function openTimedDiscountModal() {
-      const targetList = selectedCodes.size > 0
-        ? products.filter(p => selectedCodes.has(p.code))
-        : getFilteredProducts();
-      const lbl = selectedCodes.size > 0
-        ? `Alcance: ${targetList.length} producto(s) tildados`
-        : `Alcance: ${targetList.length} producto(s) de la vista actual`;
-      document.getElementById('tdTargetSummary').textContent = lbl;
+      // v33: respeta los tildes de Productos y Stock (antes miraba los de la tabla vieja y tomaba todo el catálogo).
+      const tg = timedTargets();
+      const targetList = tg.list;
+      const el = document.getElementById('tdTargetSummary');
+      el.textContent = 'Alcance: ' + tg.label;
+      el.style.cssText = 'font-weight:800; font-size:1rem; color:' + (tg.all ? '#fca5a5' : '#fbbf24') + ';';
+      try { document.getElementById('tdRoundSelect').value = '100'; } catch (e) {}
       document.getElementById('tdPercentInput').value = '';
       renderActiveTimedDiscountsList();
       document.getElementById('timedDiscountModal').classList.add('open');
@@ -41,13 +41,14 @@
         showToast('Ingresá la duración en horas', true);
         return;
       }
-      const targetList = selectedCodes.size > 0
-        ? products.filter(p => selectedCodes.has(p.code))
-        : getFilteredProducts();
+      const tg = timedTargets();
+      const targetList = tg.list;
       if (targetList.length === 0) {
         showToast('No hay productos seleccionados para aplicar el descuento', true);
         return;
       }
+      // v33: si el descuento va a todo el catálogo o a muchos productos, se pregunta antes.
+      if ((tg.all || targetList.length > 30) && !confirm(`Vas a poner ${pct} % de descuento por ${hours} h a ${targetList.length} productos (${tg.label}).\n\n¿Seguro?`)) return;
 
       const expiresAt = Date.now() + Math.round(hours * 3600000);
       const factor = 1 - (pct / 100);
@@ -55,12 +56,14 @@
       targetList.forEach(p => {
         // v24: el redondeo nunca se come el descuento. Si al redondear para arriba queda igual
         // al precio de siempre (pasa en productos muy baratos), va el precio exacto con el %.
-        const base = Number(p.price) || 0, raw = base * factor;
-        let promoPrice = roundPrice(raw, roundStep);
-        if (promoPrice <= 0 || promoPrice >= base) promoPrice = Math.round(raw);
+        // v33: se guarda el % y el redondeo; el precio en promo se calcula desde el precio actual (si el precio
+        // cambia mientras dura el descuento, la promo lo sigue).
+        const base = Number(p.price) || 0;
+        const promoPrice = timedPriceFor(base, pct, roundStep);
         if (!(promoPrice > 0 && promoPrice < base)) { tdSkipped++; return; }
         p.timedDiscount = {
           percent: pct,
+          step: roundStep,
           promoPrice,
           expiresAt
         };
@@ -318,18 +321,28 @@
 
     function saveNewCombo() {
       const name = document.getElementById('comboNameInput').value.trim();
-      const comboPrice = Number(document.getElementById('comboPriceInput').value);
-      if (!name || !comboPrice || comboPrice <= 0 || draftComboItems.length === 0) {
+      const typedPrice = Number(document.getElementById('comboPriceInput').value);
+      if (!name || !typedPrice || typedPrice <= 0 || draftComboItems.length === 0) {
         showToast('Completá nombre, precio final y al menos un producto', true);
         return;
       }
+      // v33: el combo guarda el % de descuento y su precio sigue a los precios de los productos.
+      const items = draftComboItems.map(x => ({ code: x.code, name: x.name, qty: x.qty }));
+      const normal = comboNormalNow({ items });
+      if (!(normal > 0)) { showToast('Algún producto del combo ya no está en la caja', true); return; }
+      const typedPct = Number(document.getElementById('comboDiscountPctInput')?.value || 0);
+      const pct = (comboLastTyped === 'pct' && typedPct > 0 && typedPct < 100) ? typedPct : (1 - typedPrice / normal) * 100;
+      if (!(pct > 0 && pct < 100)) { showToast('El combo tiene que salir más barato que los productos sueltos (' + formatMoney(normal) + ')', true); return; }
+      const comboPrice = comboPriceNow({ items, pct, comboPrice: typedPrice });
       combos.push({
         id: 'cmb_' + Date.now(),
         name,
         comboPrice,
-        items: draftComboItems.map(x => ({ code: x.code, name: x.name, qty: x.qty }))
+        pct,
+        items
       });
       saveData(KEYS.COMBOS, combos);
+      try { pushToCloud(); } catch (e) {}
       draftComboItems = [];
       document.getElementById('comboNameInput').value = '';
       document.getElementById('comboDiscountPctInput').value = '';
@@ -337,12 +350,13 @@
       renderDraftComboItems();
       renderSavedCombosList();
       renderCart();
-      showToast(`✓ Combo "${name}" guardado y activo en caja`);
+      showToast(`✓ Combo "${name}" guardado y activo en caja` + (comboPrice !== typedPrice ? ` · queda en ${formatMoney(comboPrice)} (redondeo a $100)` : ''));
     }
 
     function deleteCombo(id) {
       combos = combos.filter(c => c.id !== id);
       saveData(KEYS.COMBOS, combos);
+      try { pushToCloud(); } catch (e) {}
       renderSavedCombosList();
       renderCart();
     }
@@ -357,7 +371,7 @@
       wrap.innerHTML = combos.map(c => `
         <div style="background:#050505; border:1px solid #27272a; border-radius:8px; padding:8px 10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
           <div>
-            <strong style="font-size:0.86rem; color:#c4b5fd;">${escapeHtml(c.name)} — ${formatMoney(c.comboPrice)}</strong>
+            <strong style="font-size:0.86rem; color:#c4b5fd;">${escapeHtml(c.name)} — ${formatMoney(comboPriceNow(c))}${Number(c.pct) > 0 ? ' <span style="color:#a1a1aa; font-weight:400;">(−' + (Math.round(Number(c.pct) * 10) / 10).toString().replace('.', ',') + ' %, sigue a los precios)</span>' : ''}</strong>
             <div style="font-size:0.76rem; color:#a1a1aa;">${c.items.map(i => `${i.qty}x ${escapeHtml(i.name)}`).join(' + ')}</div>
           </div>
           <div style="display:flex; gap:6px; flex-shrink:0;">

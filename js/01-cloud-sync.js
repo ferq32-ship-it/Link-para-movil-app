@@ -58,6 +58,7 @@
         resetSeen: s.resetSeen || '',
         winnersMigrated: Number(s.winnersMigrated || 0),
         cutoffSeen: Number(s.cutoffSeen || 0),
+        stockMoved: Array.isArray(s.stockMoved) ? s.stockMoved : [],   // v33: códigos de producto cambiados, para avisarle a la nube
         stockFullAt: Number(s.stockFullAt || 0),
         appliedFloor: Number(s.appliedFloor || 0),
         animsSeen: Number(s.animsSeen || 0),
@@ -109,6 +110,33 @@
     }
     function cloudClone(o) { return JSON.parse(JSON.stringify(o)); }
     function productCloudRec(p) { const c = cloudClone(p); delete c.stock; return c; }
+    /* v33: los productos se sincronizan POR CAMPO. Antes se subía el producto entero y "lo de acá gana":
+       una caja sin internet que tocaba un campo suyo (aviso de poco stock, etiqueta impresa) pisaba al
+       volver el precio y el costo que el dueño había cambiado desde el celu. Ahora cada equipo recuerda
+       la última copia sincronizada de cada producto (prodBase), sube solo los campos que cambió y, al
+       bajar, toma de la nube los campos que acá no se tocaron. */
+    const PROD_BASE_KEY = 'paso_pos_prodbase_v1';
+    let prodBase = loadData(PROD_BASE_KEY, null) || {};
+    if (!prodBase || typeof prodBase !== 'object' || Array.isArray(prodBase)) prodBase = {};
+    let prodBaseDirty = false;
+    function persistProdBase() { if (!prodBaseDirty) return; prodBaseDirty = false; saveData(PROD_BASE_KEY, prodBase); }
+    function fieldNorm(v) { return isEmptyish(v) ? '' : stableStr(v); }
+    function changedProductFields(rec, base) {
+      const out = [];
+      new Set([...Object.keys(rec || {}), ...Object.keys(base || {})]).forEach(f => { if (f !== '_u' && f !== 'deleted' && fieldNorm(rec[f]) !== fieldNorm(base[f])) out.push(f); });
+      return out;
+    }
+    // Productos que ya estaban sincronizados antes de la v33: su copia base es la de ahora.
+    function ensureProdBase() {
+      const snap = snapOf('products');
+      products.forEach(p => {
+        if (!p) return;
+        const key = fbKey(p.code);
+        if (prodBase[key] || !snap[key] || snap[key] === 'del') return;
+        const rec = productCloudRec(p);
+        if (snap[key] === hashStr(stableStr(rec))) { prodBase[key] = rec; prodBaseDirty = true; }
+      });
+    }
     function httpError(r) { return new Error('HTTP ' + (r && r.status)); }
     async function runLimited(items, limit, fn) {
       const queue = items.slice();
@@ -155,13 +183,15 @@
       winners:     { list: () => clubWinnersArr,          keyOf: w => fbKey(w.id),   rec: cloudClone },
       notes:       { list: () => ownerNotes,              keyOf: n => fbKey(n.id),   rec: cloudClone },
       anims:       { list: () => pasoAnims,               keyOf: a => fbKey(a.id),   rec: cloudClone },
+      // v33: los combos viajan a todos los equipos (antes quedaban solo en el equipo donde se armaban).
+      combos:      { list: () => combos,                  keyOf: c => fbKey(c.id),   rec: cloudClone },
       shared:      { list: () => [buildSharedConfig()],   keyOf: () => 'cfg',        rec: cloudClone }
     };
     const MUTABLE_NAMES = Object.keys(SYNC_DEFS);
     const APPEND_NAMES = ['sales', 'cashOutflows', 'auditLogs', 'stockMovements'];
     const FIRST_LOAD_LIMIT = { sales: 500, cashOutflows: 500, auditLogs: 1500, stockMovements: 1000 };
     // Colecciones chicas que se bajan enteras (no necesitan índice en las reglas de Firebase).
-    const FULL_FETCH = new Set(['winners', 'notes', 'anims']);
+    const FULL_FETCH = new Set(['winners', 'notes', 'anims', 'combos']);
 
     function snapOf(name) { return syncState.snap[name] || (syncState.snap[name] = {}); }
     function recHash(name, item) { return hashStr(stableStr(SYNC_DEFS[name].rec(item))); }
@@ -235,6 +265,27 @@
         for (let attempt = 0; attempt < 8; attempt++) {
           const r = await fbJson('GET', '/stock/' + key, undefined, { etag: true });
           if (!r.ok) throw httpError(r);
+          // v33: a este producto le cambiaron el código desde otro equipo (la nube dice a cuál fue su stock).
+          if (r.json && r.json.to !== undefined && r.json.to !== null && String(r.json.to) !== String(code)) {
+            const known = snapOf('products')[key];
+            if (!p || (known && known !== 'del')) {
+              // Lo pendiente de acá (ventas hechas sin internet) pasa al código nuevo y se aplica en la próxima vuelta.
+              const to = String(r.json.to);
+              list.forEach(m => { m.code = to; });
+              if (p) syncState.stockBase[key] = Math.max(0, Number(p.stock || 0));
+              saveStockMovementsSoon();
+              pushQueued = true;
+              return;
+            }
+            // Es un producto NUEVO cargado con un código que había quedado libre: arranca su propia cuenta.
+            const v0 = Math.max(0, Number(p.stock || 0) - lateDelta());
+            const w = await fbJson('PUT', '/stock/' + key, { v: v0, a: list.map(m => String(m.id)).slice(-8) }, { ifMatch: r.etag });
+            if (w.status === 412) continue;
+            if (!w.ok) throw httpError(w);
+            list.forEach(m => sentSets.applied.add(String(m.id)));
+            syncState.stockBase[key] = v0;
+            return;
+          }
           if (r.json === null) {
             const v0 = p ? Math.max(0, Number(p.stock || 0) - lateDelta()) : Math.max(0, sumDelta(list));
             const w = await fbJson('PUT', '/stock/' + key, { v: v0, a: list.map(m => String(m.id)).slice(-8) }, { ifMatch: r.etag || 'null_etag' });
@@ -263,6 +314,13 @@
         }
         throw new Error('Stock: demasiados cambios simultáneos');
       });
+      // v33: códigos cambiados en este equipo: una vez que el código nuevo ya tiene su stock en la nube, se deja
+      // anotado en el viejo a dónde fue.
+      for (const mv of (Array.isArray(syncState.stockMoved) ? syncState.stockMoved.slice() : [])) {
+        if (!mv || syncState.stockBase[fbKey(mv.to)] === undefined) continue;
+        const w = await fbJson('PATCH', '/stock/' + fbKey(mv.from), { to: String(mv.to) });
+        if (w.ok) syncState.stockMoved = syncState.stockMoved.filter(x => x !== mv);
+      }
     }
 
     async function refreshStockFromCloud(codes) {
@@ -378,6 +436,8 @@
         reconcileLocalStock();
         await applyPendingStock(batch);
         const newSnap = {};
+        const baseSent = {}, baseGone = [];
+        ensureProdBase();
         for (const name of MUTABLE_NAMES) {
           const def = SYNC_DEFS[name];
           const snap = snapOf(name);
@@ -393,12 +453,21 @@
             const rec = def.rec(item);
             const h = hashStr(stableStr(rec));
             cur[key] = h;
-            if (snap[key] !== h) batch[name + '/' + key] = { ...rec, _u: TS };
+            if (snap[key] !== h) {
+              const base = name === 'products' ? prodBase[key] : null;
+              if (base && snap[key] !== 'del') {
+                const fields = changedProductFields(rec, base);
+                fields.forEach(f => { batch['products/' + key + '/' + f] = isEmptyish(rec[f]) ? null : rec[f]; });
+                if (fields.length) batch['products/' + key + '/_u'] = TS;
+              } else batch[name + '/' + key] = { ...rec, _u: TS };
+              if (name === 'products') baseSent[key] = rec;
+            }
           }
           Object.keys(snap).forEach(key => {
             if (key in cur) return;
             if (snap[key] !== 'del') batch[name + '/' + key] = { deleted: true, _u: TS };
             cur[key] = 'del';
+            if (name === 'products') baseGone.push(key);
           });
           newSnap[name] = cur;
         }
@@ -437,6 +506,11 @@
           if (!r.ok) throw httpError(r);
         }
         MUTABLE_NAMES.forEach(name => { syncState.snap[name] = newSnap[name]; });
+        // Si la nube rechazó algo de un producto, su copia base no se toca (ese registro queda apartado, como siempre).
+        const badProd = new Set(Object.keys(badKeys).filter(k => k.startsWith('products/')).map(k => k.split('/')[1]));
+        Object.keys(baseSent).forEach(k => { if (!badProd.has(k)) { prodBase[k] = baseSent[k]; prodBaseDirty = true; } });
+        baseGone.forEach(k => { if (prodBase[k]) { delete prodBase[k]; prodBaseDirty = true; } });
+        persistProdBase();
         APPEND_NAMES.forEach(name => { collected[name].forEach(id => sentSets[name].add(id)); });
         if (cutoffSending) syncState.cutoffSeen = Math.max(syncState.cutoffSeen, cutoffSending);
         persistSyncState();
@@ -484,6 +558,12 @@
         if (!rec) return;
         ctx.maxU[name] = Math.max(ctx.maxU[name] || 0, Number(rec._u || 0));
         if (name === 'shared') { applyShared(rec, ctx); return; }
+        // v33: un producto que en la nube quedó incompleto (sin código o sin nombre: por ejemplo, un campo suelto
+        // que subió un equipo después de que alguien vació la nube) no se aplica; si acá está, se vuelve a subir entero.
+        if (name === 'products' && !rec.deleted && (rec.code === undefined || rec.code === null || rec.name === undefined)) {
+          if (products.some(p => p && fbKey(p.code) === key)) { delete prodBase[key]; prodBaseDirty = true; snap[key] = 'otra-vez'; setTimeout(() => { try { pushToCloud(); } catch (e) {} }, 0); }
+          return;
+        }
         const arr = def.list();
         const idOf = it => def.keyOf(it);
         const idx = arr.findIndex(it => it && idOf(it) === key);
@@ -493,15 +573,32 @@
             arr.splice(idx, 1); ctx.changed[name] = true;
           }
           snap[key] = 'del';
+          if (name === 'products' && prodBase[key]) { delete prodBase[key]; prodBaseDirty = true; }
           return;
         }
-        if (idx >= 0 && !ctx.cloudWins && isDirty(name, arr[idx])) return; // lo que cambió acá y aún no subió, gana
+        if (idx >= 0 && !ctx.cloudWins && isDirty(name, arr[idx])) {
+          // v33: en un producto, lo que cambió acá gana SOLO en los campos que cambió acá; el resto se toma de la nube.
+          if (name !== 'products' || !prodBase[key]) return; // lo que cambió acá y aún no subió, gana
+          const old = arr[idx];
+          const cloudItem = normalizePulledProduct(rec, old);
+          const cloudRec = productCloudRec(cloudItem);
+          const localRec = productCloudRec(old), baseRec = prodBase[key];
+          const merged = { ...cloudItem };
+          changedProductFields(localRec, baseRec).forEach(f => { if (old[f] === undefined) delete merged[f]; else merged[f] = old[f]; });
+          const before = recHash(name, old);
+          arr[idx] = merged;
+          prodBase[key] = cloudRec; prodBaseDirty = true;
+          snap[key] = hashStr(stableStr(cloudRec));
+          if (recHash(name, merged) !== before) { ctx.touched.add(String(merged.code)); ctx.changed[name] = true; }
+          return;
+        }
         let item;
         if (name === 'products') item = normalizePulledProduct(rec, idx >= 0 ? arr[idx] : null);
         else if (name === 'customers') { item = stripMeta(rec); item.points = Number(item.points || 0); item.chances = Number(item.chances || 0); item.visits = Number(item.visits || 0); }
         else if (name === 'folders') item = normalizeFolder(rec);
         else item = stripMeta(rec);
         const newHash = recHash(name, item);
+        if (name === 'products') { prodBase[key] = productCloudRec(item); prodBaseDirty = true; }
         if (idx >= 0 && recHash(name, arr[idx]) === newHash) { snap[key] = newHash; return; }
         if (idx >= 0) arr[idx] = item; else arr.push(item);
         snap[key] = newHash;
@@ -675,6 +772,7 @@
       }
       if (!base) { updateSyncBadges('local', '💻 Modo Local'); return; }
       pullInFlight = true; pullStartedAt = Date.now();
+      try { ensureProdBase(); } catch (e) {}
       try {
         if (fbAuthConfigured()) await fbEnsureToken();
         const mr = await fbJson('GET', '/meta');
@@ -747,13 +845,16 @@
         syncState.cursors.__loaded = 1;
         syncState.metaSeen = Number(meta.updatedAt || 0);
         // guardar en este equipo lo que llegó
-        const KEYMAP = { anims: ANIMS_KEY, winners: WINNERS_KEY, notes: NOTES_KEY, orders: ORDERS_KEY, batches: BATCHES_KEY, products: KEYS.PRODUCTS, customers: KEYS.CUSTOMERS, folders: KEYS.FOLDERS, rewards: KEYS.REWARDS, redemptions: KEYS.REDEMPTIONS, sales: KEYS.SALES, cashOutflows: KEYS.CASHOUTS, auditLogs: KEYS.AUDIT, stockMovements: KEYS.STOCK_MOVEMENTS };
-        const VARS = { anims: () => pasoAnims, winners: () => clubWinnersArr, notes: () => ownerNotes, orders: () => purchaseOrders, batches: () => productBatches, products: () => products, customers: () => customers, folders: () => folders, rewards: () => rewards, redemptions: () => redemptions, sales: () => sales, cashOutflows: () => cashOutflows, auditLogs: () => auditLogs, stockMovements: () => stockMovements };
+        const KEYMAP = { combos: KEYS.COMBOS, anims: ANIMS_KEY, winners: WINNERS_KEY, notes: NOTES_KEY, orders: ORDERS_KEY, batches: BATCHES_KEY, products: KEYS.PRODUCTS, customers: KEYS.CUSTOMERS, folders: KEYS.FOLDERS, rewards: KEYS.REWARDS, redemptions: KEYS.REDEMPTIONS, sales: KEYS.SALES, cashOutflows: KEYS.CASHOUTS, auditLogs: KEYS.AUDIT, stockMovements: KEYS.STOCK_MOVEMENTS };
+        const VARS = { combos: () => combos, anims: () => pasoAnims, winners: () => clubWinnersArr, notes: () => ownerNotes, orders: () => purchaseOrders, batches: () => productBatches, products: () => products, customers: () => customers, folders: () => folders, rewards: () => rewards, redemptions: () => redemptions, sales: () => sales, cashOutflows: () => cashOutflows, auditLogs: () => auditLogs, stockMovements: () => stockMovements };
         Object.keys(ctx.changed).forEach(n => { if (KEYMAP[n]) saveData(KEYMAP[n], VARS[n]()); });
         if (ctx.touched.size || needFullStock) saveData(KEYS.PRODUCTS, products);
         persistSyncState();
+        persistProdBase();
         cloudPullOkAt = Date.now();
         syncFoldersFromProducts();
+        // v33: si llegaron combos nuevos o cambiados, la compra en curso se recalcula con ellos.
+        if (ctx.changed.combos) { try { if (typeof renderCart === 'function') renderCart(); } catch (e) {} try { if (typeof renderSavedCombosList === 'function' && document.getElementById('savedCombosList')) renderSavedCombosList(); } catch (e) {} }
         refreshAllActiveViews();
         renderShiftCashOutList();
         // v28: el cambio de mes de los socios, recién con los datos al día.
@@ -817,3 +918,7 @@
       if (!document.hidden && getFirebaseEndpoint()) pullFromCloud(false);
     });
     window.addEventListener('online', () => { if (getFirebaseEndpoint()) pullFromCloud(false); });
+
+    // v33: al arrancar se arma la copia base de los productos que ya estaban sincronizados (equipos que vienen de
+    // la v32). Así, si este equipo queda sin internet antes de su primera subida, igual sube solo lo que cambió.
+    try { ensureProdBase(); persistProdBase(); } catch (e) { console.error(e); }

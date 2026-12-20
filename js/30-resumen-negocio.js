@@ -29,7 +29,7 @@
       // v32: recargo sobre el costo. Los cortes 25 % y 42,9 % equivalen a los de antes (20 % y 30 % sobre la venta).
       const margin = price > 0 && cost > 0 ? (price - cost) / cost * 100 : null;
       const mr = margin === null ? null : Math.round(margin * 1e6) / 1e6;   // sin errores de coma flotante justo en el límite
-      const k = mr === null ? 'none' : (mr < 25 ? 'red' : (mr <= Math.round(3e8 / 7) / 1e6 ? 'yellow' : 'green'));
+      const k = mr === null ? 'none' : semKind(mr);   // v33: los cortes los pone el dueño
       return { cost, price, margin, k };
     }
     function bizHtml() {

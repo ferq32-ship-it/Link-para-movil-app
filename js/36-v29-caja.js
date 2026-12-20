@@ -12,7 +12,7 @@
        10) Carpetas parejas: sugerencias al crear y unificar parecidas
        11) Copia completa una vez por mes en la carpeta de la PC
        ========================================================= */
-    const PASO_BUILD = 'paso-pos-v32';
+    const PASO_BUILD = 'paso-pos-v33';
     const V29_CUSTOMER = /[?&]screen=cliente/.test(location.search);
 
     function v29Norm(s) {
@@ -857,7 +857,7 @@
       const voided = new Set(list.filter(s => s.voidOf).map(s => String(s.voidOf)));
       const prod = new Map(), cats = new Map(), sups = new Map(), supCat = new Map(), pairs = new Map();
       const grid = Array.from({ length: 24 }, () => new Array(7).fill(0)), gridTk = Array.from({ length: 24 }, () => new Array(7).fill(0));
-      let tot = 0, tk = 0, cash = 0, qr = 0, cost = 0, validTk = 0;
+      let tot = 0, tk = 0, cash = 0, qr = 0, cost = 0, validTk = 0, dcTot = 0, dtTot = 0;
       const catNames = new Map();
       list.forEach(s => {
         const total = Number(s.total || 0);
@@ -870,14 +870,15 @@
         const codes = new Set();
         (s.items || []).forEach(it => {
           const code = String(it.code || ''); if (!code || code.startsWith('CANJE:')) return;
-          const q = Number(it.qty || 0), rev = Number(it.price || 0) * q;
+          const q = Number(it.qty || 0), rev = Number(it.price || 0) * q - Number(it.cd || 0);   // v33: neto del combo
+          const dcIt = Number(it.cd || 0), dtIt = Number(it.td || 0); dcTot += dcIt; dtTot += dtIt;
           const p = byCode.get(code);
           const unitCost = Math.max(0, Number((p && p.purchaseCost) || 0));
           const name = (p && p.name) || it.name || code;
           const sup = (p && p.supplier) || 'Sin proveedor', cat = v29Category(p || { category: it.category });
           const ck = v29CatKey(cat);
           if (!catNames.has(ck)) catNames.set(ck, cat);
-          const add = (m, k, base) => { const r = m.get(k) || Object.assign({ q: 0, rev: 0, cost: 0, costKnown: 0 }, base); r.q += q; r.rev += rev; r.cost += unitCost * q; if (unitCost > 0) r.costKnown += rev; m.set(k, r); return r; };
+          const add = (m, k, base) => { const r = m.get(k) || Object.assign({ q: 0, rev: 0, cost: 0, costKnown: 0, dc: 0, dt: 0 }, base); r.q += q; r.rev += rev; r.dc += dcIt; r.dt += dtIt; r.cost += unitCost * q; if (unitCost > 0) r.costKnown += rev; m.set(k, r); return r; };
           add(prod, code, { code, name, sup, cat });
           add(cats, ck, { cat });
           add(sups, sup, { sup });
@@ -902,11 +903,12 @@
         ['Efectivo', Math.round(cash)], ['QR / tarjeta', Math.round(qr)],
         ['Costo de lo vendido (con costo cargado)', Math.round(cost)],
         ['Productos distintos vendidos', prod.size],
+        ['Descontado por combos (ya restado del total)', Math.round(dcTot)], ['Descontado por descuentos por tiempo (ya restado)', Math.round(dtTot)],
         ['Descargado', new Date().toLocaleString('es-AR')]
       ], money: [1] });
       const prodRows = Array.from(prod.values()).sort((a, b) => b.rev - a.rev);
-      sheets.push({ name: 'Productos', cols: [16, 38, 22, 22, 10, 14, 14, 10], header: ['Código', 'Producto', 'Proveedor', 'Categoría', 'Unidades', 'Vendido $', 'Ganancia $', 'Recargo %'],
-        rows: prodRows.map(r => [r.code, r.name, r.sup, r.cat, r.q, Math.round(r.rev), gain(r), r.costKnown > 0 && r.cost > 0 ? Math.round((r.costKnown - r.cost) / r.cost * 100) : '']), money: [5, 6] });
+      sheets.push({ name: 'Productos', cols: [16, 38, 22, 22, 10, 14, 14, 10, 14, 14], header: ['Código', 'Producto', 'Proveedor', 'Categoría', 'Unidades', 'Vendido $', 'Ganancia $', 'Recargo %', 'Desc. combos $', 'Desc. por tiempo $'],
+        rows: prodRows.map(r => [r.code, r.name, r.sup, r.cat, r.q, Math.round(r.rev), gain(r), r.costKnown > 0 && r.cost > 0 ? Math.round((r.costKnown - r.cost) / r.cost * 100) : '', Math.round(r.dc) || '', Math.round(r.dt) || '']), money: [5, 6, 8, 9] });
       const catRows = Array.from(cats.values()).sort((a, b) => b.rev - a.rev);
       sheets.push({ name: 'Categorías', cols: [28, 10, 14, 14, 10], header: ['Categoría (todos los proveedores)', 'Unidades', 'Vendido $', 'Ganancia $', '% del total'],
         rows: catRows.map(r => [r.cat, r.q, Math.round(r.rev), gain(r), tot > 0 ? Math.round(r.rev / tot * 1000) / 10 : 0]), money: [2, 3] });

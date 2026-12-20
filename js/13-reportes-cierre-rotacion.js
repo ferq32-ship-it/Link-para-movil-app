@@ -584,8 +584,8 @@
         const profit=price-cost, margin=price>0&&cost>0?profit/cost*100:null;   // v32: recargo sobre el costo
         let status='Sin costo', color='#a1a1aa', suggested=0;
         if(margin===null){missing++;}
-        else if(Math.round(margin*1e6)/1e6<25){red++;status='Revisar urgente';color='#f87171';}
-        else if(Math.round(margin*1e6)/1e6<=Math.round(3e8/7)/1e6){yellow++;status='Conviene revisar';color='#fbbf24';}
+        else if(semKind(margin)==='red'){red++;status='Revisar urgente';color='#f87171';}
+        else if(semKind(margin)==='yellow'){yellow++;status='Conviene revisar';color='#fbbf24';}
         else {green++;status='Correcto';color='#34d399';}
         // v32: sugerido = costo + el recargo que corresponde (producto, marca o carpeta); si no hay, el margen viejo guardado.
         const mk=(typeof v32MarkupOf==='function')?v32MarkupOf(p,{noCurrent:true}):null;
@@ -624,7 +624,7 @@
             map[it.code] = { code: it.code, name: it.name, qty: 0, revenue: 0 };
           }
           map[it.code].qty += Number(it.qty || 0);
-          map[it.code].revenue += Number(it.price || 0) * Number(it.qty || 0);
+          map[it.code].revenue += Number(it.price || 0) * Number(it.qty || 0) - Number(it.cd || 0);
         });
       });
 

@@ -16,7 +16,7 @@
       const nameOf = code => { const c = list.find(x => x.code === code); const p = products.find(x => x.code === code); return (c && c.name) || (p && p.name) || code; };
       // Packs: el mismo recorrido que evaluateAppliedCombos (así el total da igual, siempre).
       const packs = [];
-      (combos || []).forEach(cb => {
+      cartCombos().forEach(cb => {
         if (!cb.items || cb.items.length === 0) return;
         let maxTimes = Infinity, normal = 0;
         cb.items.forEach(req => {
@@ -27,14 +27,14 @@
           const po = products.find(x => x.code === req.code);
           normal += (ci ? Number(ci.price) : getEffectiveProductPrice(po)) * Number(req.qty || 1);
         });
-        if (maxTimes > 0 && maxTimes < Infinity && normal > Number(cb.comboPrice)) {
+        if (maxTimes > 0 && maxTimes < Infinity && normal > comboPriceNow(cb)) {
           cb.items.forEach(req => { rem[req.code] -= maxTimes * Number(req.qty || 1); });
           packs.push({
             type: 'pack', id: String(cb.id || cb.name), name: cb.name || 'Pack', count: maxTimes,
             items: cb.items.map(req => ({ code: req.code, name: nameOf(req.code), qty: Number(req.qty || 1) * maxTimes, per: Number(req.qty || 1) })),
             codes: cb.items.map(req => req.code),
-            unitPrice: Number(cb.comboPrice), before: normal * maxTimes, amount: Number(cb.comboPrice) * maxTimes,
-            saving: (normal - Number(cb.comboPrice)) * maxTimes
+            unitPrice: comboPriceNow(cb), before: normal * maxTimes, amount: comboPriceNow(cb) * maxTimes,
+            saving: (normal - comboPriceNow(cb)) * maxTimes
           });
         }
       });
@@ -67,7 +67,7 @@
     // "Sumá y armá el pack": si al carrito le falta 1 unidad de 1 producto para completar un pack.
     function packHintFor(left) {
       if (config.packHint === false) return null;
-      for (const cb of (combos || [])) {
+      for (const cb of cartCombos()) {
         if (!cb.items || !cb.items.length || cb.items.length > 6) continue;
         let have = 0, missingUnits = 0, missing = null, normal = 0;
         cb.items.forEach(req => {
@@ -77,10 +77,10 @@
           const p = products.find(x => x.code === req.code);
           normal += getEffectiveProductPrice(p) * need;
         });
-        if (have > 0 && missingUnits === 1 && missing && normal > Number(cb.comboPrice)) {
+        if (have > 0 && missingUnits === 1 && missing && normal > comboPriceNow(cb)) {
           const p = products.find(x => x.code === missing);
           if (!p || (Number(p.stock) <= 0 && p.stock !== undefined && p.stock !== null && p.stock !== '')) continue;
-          return { pack: cb.name || 'Pack', missing: p.name, price: Number(cb.comboPrice), saving: normal - Number(cb.comboPrice) };
+          return { pack: cb.name || 'Pack', missing: p.name, price: comboPriceNow(cb), saving: normal - comboPriceNow(cb) };
         }
       }
       return null;
@@ -88,7 +88,7 @@
 
     /* ---------- Caja: los renglones con packs, descuentos y canjes ---------- */
     function packQty(packId, delta) {
-      const cb = (combos || []).find(c => String(c.id || c.name) === String(packId));
+      const cb = cartCombos().find(c => String(c.id || c.name) === String(packId));
       if (!cb) return;
       cb.items.forEach(req => {
         const n = Number(req.qty || 1);

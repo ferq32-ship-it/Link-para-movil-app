@@ -286,7 +286,7 @@
         'Usá la skill reels-paso-minimarket (plantillas de promo, una al azar) con estos datos:', '',
         'Tipo: combo', 'Nombre: ' + promoName(c.name), 'Productos (nombre completo, tal cual está en la caja):', ...lines,
         'Precio de antes (suma de los productos sueltos): ' + formatMoney(promoComboNormal(c)),
-        'Precio del combo: ' + formatMoney(c.comboPrice), '', PROMO_CIERRE].join('\n');
+        'Precio del combo: ' + formatMoney(comboPriceNow(c)), '', PROMO_CIERRE].join('\n');
     }
     function promoTextDiscount(p) {
       const d = p.timedDiscount, exp = new Date(Number(d.expiresAt));
@@ -306,7 +306,7 @@
         const c = combos.find(x => String(x.id) === String(id));
         if (!c) { showToast('Ese combo ya no existe', true); return; }
         if (promoComboMissing(c)) { showToast('Un producto de ese combo ya no está en la caja: revisá el combo antes de pedir la animación', true); return; }
-        if (!(promoComboNormal(c) > Number(c.comboPrice || 0))) { showToast('Ese combo no tiene descuento contra los productos sueltos: no hay "precio de antes" para mostrar', true); return; }
+        if (!(promoComboNormal(c) > comboPriceNow(c))) { showToast('Ese combo no tiene descuento contra los productos sueltos: no hay "precio de antes" para mostrar', true); return; }
         text = promoTextCombo(c);
       } else {
         const p = promoActiveDiscounts().find(x => String(x.code) === String(id));
@@ -350,7 +350,7 @@
           <div style="min-width:0;"><strong style="font-size:0.88rem;">${escapeHtml(title)}</strong><div style="font-size:0.76rem; color:#a1a1aa;">${escapeHtml(sub)}</div></div>
           <button class="btn btn-amber" type="button" style="padding:6px 10px; font-size:0.8rem; white-space:nowrap;" onclick="openPromoAnim('${kind}','${escAttr(String(id))}')">📣 Pedir animación</button>
         </div>`;
-      const cs = combos.map(c => row(c.name + ' — ' + formatMoney(c.comboPrice), (c.items || []).map(i => i.qty + 'x ' + i.name).join(' + '), 'combo', c.id)).join('');
+      const cs = combos.map(c => row(c.name + ' — ' + formatMoney(comboPriceNow(c)), (c.items || []).map(i => i.qty + 'x ' + i.name).join(' + '), 'combo', c.id)).join('');
       const ds = promoActiveDiscounts().map(p => row(p.name, '-' + p.timedDiscount.percent + '% · ' + formatMoney(p.timedDiscount.promoPrice) + ' (antes ' + formatMoney(p.price) + ')', 'desc', p.code)).join('');
       return `<p style="font-size:0.84rem; color:#a1a1aa; margin-bottom:10px;">Elegí la promo. Se abre Claude con el pedido ya escrito (productos y precios); vos tocás enviar y después das el "dale" al video.</p>
         <h4 style="font-size:0.86rem; color:#c4b5fd; margin:8px 0 6px;">🎁 Combos / Packs</h4>${cs || '<div class="pm-sub" style="padding:4px 0 8px;">No hay combos cargados.</div>'}

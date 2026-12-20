@@ -221,7 +221,7 @@
       const applied = [];
       let totalDiscount = 0;
 
-      (combos || []).forEach(cb => {
+      cartCombos().forEach(cb => {   // v33: los combos de la compra en curso, congelados
         if (!cb.items || cb.items.length === 0) return;
         let maxTimes = Infinity;
         let normalBundlePrice = 0;
@@ -235,11 +235,11 @@
           normalBundlePrice += unitP * Number(req.qty || 1);
         });
 
-        if (maxTimes > 0 && maxTimes < Infinity && normalBundlePrice > Number(cb.comboPrice)) {
+        if (maxTimes > 0 && maxTimes < Infinity && normalBundlePrice > comboPriceNow(cb)) {
           cb.items.forEach(req => {
             rem[req.code] -= maxTimes * Number(req.qty || 1);
           });
-          const saving = (normalBundlePrice - Number(cb.comboPrice)) * maxTimes;
+          const saving = (normalBundlePrice - comboPriceNow(cb)) * maxTimes;
           totalDiscount += saving;
           applied.push({ name: cb.name, count: maxTimes, saving });
         }

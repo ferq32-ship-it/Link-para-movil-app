@@ -282,6 +282,7 @@
     const AUDIT_NAMES = {
       ARQUEO_HECHO: 'Arqueo hecho', ARQUEO_PEDIDO: 'Arqueo pedido', CIERRE_CONTADO: 'Cierre de turno contado',
       COMPRA_CANCELADA: 'Compra cancelada', CONTEO_CIEGO: 'Conteo de productos', CONTEO_SALTEADO: 'Conteo no hecho',
+      CONTEO_LISTA: 'Lista del conteo del día', CONTEO_AJUSTE: 'Ajuste de stock por conteo', MERCADERIA_AGREGADA: 'Mercadería agregada', CODIGO_CAMBIADO: 'Código de producto cambiado',
       MP_PAGO_SIN_VENTA: 'Pago QR sin venta', PERSONA_CAMBIO: 'Cambio de código', QR_CONFIRMADO_A_MANO: 'QR confirmado a mano',
       QUITAR_PRODUCTO: 'Producto quitado', QUITAR_ULTIMO: 'Último producto quitado', REGALO_CUMPLE: 'Regalo de cumpleaños',
       RESTA_CANTIDAD: 'Cantidad reducida', RETIRO_CAJA: 'Retiro de caja', TARJETA_CONFIRMADA_A_MANO: 'Tarjeta confirmada a mano',

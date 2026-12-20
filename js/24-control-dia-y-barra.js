@@ -149,8 +149,4 @@
       setupDailyAndSecurityTabs(); checkSurpriseCount(); updateTopMore();
     }, 600);
 
-    /* ---------- "Cargar productos" (lector y planilla) pasa a Más herramientas ---------- */
-    try {
-      const tools = document.querySelector('#pmTools > div');
-      if (tools && !tools.querySelector('[data-loader]')) tools.insertAdjacentHTML('afterbegin', '<button class="btn btn-amber" data-loader="1" onclick="openProductLoader()" type="button">📋 Cargar productos (lector o planilla)</button>');
-    } catch (e) {}
+    /* v33: "Cargar productos" (lector y planilla) se sacó: la planilla pisaba el stock. */

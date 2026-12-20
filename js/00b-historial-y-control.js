@@ -135,12 +135,14 @@
           const unitCost = Math.max(0, Number(prod && prod.purchaseCost || 0));
           const cur = out.i[code] || (out.i[code] = [0, 0, 0]);
           cur[0] += q;
-          cur[1] += Number(it.price || 0) * q;
+          cur[1] += Number(it.price || 0) * q - Number(it.cd || 0);   // v33: neto del descuento del combo
           cur[2] += unitCost * q;
+          out.dc = (out.dc || 0) + Number(it.cd || 0); out.dt = (out.dt || 0) + Number(it.td || 0);
           if (it.name) learned[code] = it.name;
         });
       });
       Object.keys(out.i).forEach(c => { out.i[c] = out.i[c].map(x => Math.round(x * 100) / 100); });
+      if (out.dc) out.dc = Math.round(out.dc * 100) / 100; if (out.dt) out.dt = Math.round(out.dt * 100) / 100;
       out.tot = Math.round(out.tot * 100) / 100; out.cash = Math.round(out.cash * 100) / 100; out.qr = Math.round(out.qr * 100) / 100;
       return { stats: out, learned };
     }
@@ -504,7 +506,7 @@
         isoDate: now.toISOString(),
         dateStr: now.toLocaleDateString('es-AR'),
         timeStr: now.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-        items: (orig.items || []).map(i => ({ ...i, qty: -Number(i.qty || 0) })),
+        items: (orig.items || []).map(i => { const n = { ...i, qty: -Number(i.qty || 0) }; if (i.cd) n.cd = -Number(i.cd); if (i.td) n.td = -Number(i.td); return n; }),
         total: -Number(orig.total || 0),
         cashAmount: -Number(orig.cashAmount || 0),
         qrAmount: -Number(orig.qrAmount || 0),
@@ -512,13 +514,18 @@
         voidOf: orig.id,
         voidReason: reason
       };
+      if (orig.comboSave) neg.comboSave = -Number(orig.comboSave);
+      if (orig.timedSave) neg.timedSave = -Number(orig.timedSave);
       delete neg.voidedBy;
       orig.voidedBy = voidId;
       markSaleForResync(orig.id);
       sales.unshift(neg);
       (orig.items || []).forEach(it => {
-        const prod = products.find(p => String(p.code) === String(it.code));
-        const q = Number(it.qty || 0);
+        // v33: un canje devuelve el stock de su producto, y se devuelve lo que la venta descontó de verdad
+        // (si se vendió más de lo que decía el stock, anular no inventa unidades).
+        const prodCode = it.redeemPts && it.productCode ? it.productCode : it.code;
+        const prod = products.find(p => String(p.code) === String(prodCode));
+        const q = it.dq !== undefined ? Math.max(0, Number(it.dq || 0)) : Number(it.qty || 0);
         if (prod && q > 0) {
           prod.stock = Math.max(0, Number(prod.stock || 0)) + q;
           prod.updatedAt = Date.now();

@@ -12,13 +12,13 @@
         '00-core.js', '00a-seguridad.js', '00b-historial-y-control.js', '00c-pedidos-tandas-etiquetas.js',
         '00d-club-registro.js', '00e-notas-ganadores-cumple.js', '00f-qr-real.js', '01-cloud-sync.js',
         '02-telegram-alertas.js', '04-fidelizacion-club.js', '05-pantalla-doble-sync.js', '06-caja.js',
-        '07-cobro.js', '08-importador-stock.js', '09-promos-retiros-admin.js', '10-pin-etiquetas-catalogo.js',
+        '07-cobro.js', '09-promos-retiros-admin.js', '10-pin-etiquetas-catalogo.js',
         '11-clientes-premios.js', '12-proveedores.js', '13-reportes-cierre-rotacion.js', '14-vista-movil-dueno.js',
         '15-segunda-pantalla.js', '16-camara-movil.js', '17-ventanas-y-lector.js', '18-tarjeta-y-control.js',
         '19-club-mes.js', '20-espera-y-ultimo.js', '21-seguridad.js', '22-productos-celu.js',
         '23-admin-menu.js', '24-control-dia-y-barra.js', '25-personas.js', '26-v23-arreglos.js',
         '27-pixel-motor.js', '28-pantalla-cliente.js', '29-clientes-y-canjes.js', '30-resumen-negocio.js',
-        '31-v24-compra.js', '32-v25-admin.js', '33-v26-caja.js', '34-v27-caja.js', '35-v28-caja.js', '36-v29-caja.js', '37-v30-caja.js', '38-v31-caja.js', '39-v32-precios.js'
+        '31-v24-compra.js', '32-v25-admin.js', '33-v26-caja.js', '34-v27-caja.js', '35-v28-caja.js', '36-v29-caja.js', '37-v30-caja.js', '38-v31-caja.js', '39-v32-precios.js', '40-v33-caja.js'
       ];
       const DB_NAME = 'paso_pos_db';
       const DB_VERSION = 2;   // v28: + 'files' (acceso a la carpeta de las copias)
@@ -27,7 +27,7 @@
       const BIG_KEYS = [
         'paso_pos_sales_v1', 'paso_pos_audit_v1', 'paso_pos_customers_v1', 'paso_pos_redemptions_v1',
         'paso_pos_cashouts_v1', 'paso_pos_stock_movements_v1', 'paso_pos_products_v1', 'paso_pos_sync_v5',
-        'paso_pos_daily_names_v1', 'paso_pos_orders_v1', 'paso_pos_batches_v1', 'paso_pos_winners_v1'
+        'paso_pos_daily_names_v1', 'paso_pos_orders_v1', 'paso_pos_batches_v1', 'paso_pos_winners_v1', 'paso_pos_prodbase_v1'
       ];
       const BIG_PREFIX = ['paso_pos_daily_v1:'];
       function isBig(k) { return BIG_KEYS.indexOf(k) >= 0 || BIG_PREFIX.some(p => String(k).indexOf(p) === 0); }

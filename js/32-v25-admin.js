@@ -53,14 +53,8 @@
       if (!pmSel.size) { if (bar) bar.remove(); return; }
       if (!bar) { bar = document.createElement('div'); bar.id = 'pmSelBar'; bar.className = 'pm-sel-bar'; box.appendChild(bar); }
       bar.innerHTML = `<span><b>${pmSel.size}</b> ${pmSel.size === 1 ? 'marcado' : 'marcados'}</span>
-        <button class="btn btn-amber" type="button" onclick="pmSelPrices()">💲 Cambiar precio</button>
+        <button class="btn btn-mp" type="button" onclick="openTimedDiscountModal()">⏰ Descuento por tiempo</button>
         <button class="btn" type="button" onclick="pmSelAllToggle(false)">Quitar tildes</button>`;
-    }
-    function pmSelPrices() {
-      if (!pmSel.size) return;
-      pmOpenPrices('', '');
-      pmPrice.extra = new Set(pmSel); pmPrice.marked = true;
-      pmRenderPrices();
     }
 
     /* ---------- Promos: descargar animaciones ---------- */

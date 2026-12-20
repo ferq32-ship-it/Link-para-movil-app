@@ -170,6 +170,12 @@
         if (!confirm(`Estás por deshacer la última modificación: "${last.label}".\n\nAceptar para volver atrás o Cancelar para dejarlo como está.`)) return;
         catalogUndoStack.pop();
         const s = last.v32;
+        // v33: lo que sumó 📥 Agregar mercadería se resta (sin bajar de 0: lo vendido mientras tanto no se devuelve).
+        (s.stockAdds || []).forEach(a => {
+          const p = v32Find(a.code); if (!p) return;
+          const now = Number(p.stock || 0), back = Math.max(0, now - Number(a.qty || 0));
+          if (back !== now) { p.stock = back; recordStockMovement(p.code, back - now, 'deshacer agregar mercadería'); }
+        });
         // Los productos creados se sacan si no tienen stock ni ventas (si ya se unieron y se vendieron, quedan).
         const gone = [];
         const sold = new Set();
@@ -433,6 +439,10 @@
       help.id = 'v32ProdHelp';
       help.style.cssText = 'grid-column:1 / -1; font-size:0.78rem; color:#a1a1aa; min-height:1em;';
       grid.appendChild(help);
+      // v33: al cambiar el costo (o el recargo propio) a mano, el precio se recalcula solo con el recargo que
+      // corresponde, salvo que el dueño haya escrito un precio en esta ventana.
+      document.getElementById('prodPrice')?.addEventListener('input', e => { if (e.isTrusted || e.v32User) v32PriceTouched = true; });
+      ['prodPurchaseCost', 'v32ProdMarkup'].forEach(id => document.getElementById(id)?.addEventListener('input', v32AutoPrice));
       ['v32ProdMarkup', 'prodPurchaseCost', 'prodPrice', 'v32ProdBrand'].forEach(id => document.getElementById(id)?.addEventListener('input', v32EditorHelp));
       document.getElementById('prodSubfolderSelect')?.addEventListener('change', () => { v32FillBrandList(); v32EditorHelp(); });
       document.getElementById('prodSupplierSelect')?.addEventListener('change', () => { setTimeout(() => { v32FillBrandList(); v32EditorHelp(); }, 0); });
@@ -444,6 +454,7 @@
     }
     function v32EditorHelp() {
       const help = document.getElementById('v32ProdHelp'); if (!help) return;
+      if (v32AutoNote && !v32PriceTouched) { help.innerHTML = v32AutoNote; return; }
       const cost = v32Num(document.getElementById('prodPurchaseCost')?.value);
       const own = v32Num(document.getElementById('v32ProdMarkup')?.value);
       const sup = document.getElementById('prodSupplierSelect')?.value || '', cat = document.getElementById('prodSubfolderSelect')?.value || '';
@@ -457,12 +468,40 @@
       if (!(cost > 0)) { help.innerHTML = 'Recargo ' + V32_FROM[m.from] + ': <b>' + v32Pct(m.pct) + '</b>. Cargá el costo para ver el precio.'; return; }
       const sug = v32Price(cost, m.pct);
       help.innerHTML = `Recargo ${V32_FROM[m.from]}: <b>${v32Pct(m.pct)}</b> → precio <b style="color:#fbbf24;">${formatMoney(sug)}</b> <button class="btn pm-small" type="button" id="v32UseSug">Usar este precio</button>`;
-      document.getElementById('v32UseSug').addEventListener('click', () => { const el = document.getElementById('prodPrice'); if (el) { el.value = sug; el.dispatchEvent(new Event('input')); } });
+      document.getElementById('v32UseSug').addEventListener('click', () => { const el = document.getElementById('prodPrice'); if (el) { el.value = sug; const ev = new Event('input'); ev.v32User = true; el.dispatchEvent(ev); } });
     }
     let v32EditingCode = '';
+    let v32PriceTouched = false, v32AutoNote = '';
+    // Recargo que le corresponde al producto de la ventana: propio › marca › carpeta › el que tenía al abrir.
+    function v32EditorMarkup() {
+      const own = v32Num(document.getElementById('v32ProdMarkup')?.value);
+      if (Number.isFinite(own) && own >= 0) return { pct: own, from: 'producto' };
+      const sup = document.getElementById('prodSupplierSelect')?.value || '', cat = document.getElementById('prodSubfolderSelect')?.value || '';
+      const brand = String(document.getElementById('v32ProdBrand')?.value || '').trim();
+      const pl = v32PlaceMarkup(sup, cat, brand);
+      if (pl) return pl;
+      const p = v32EditingCode ? v32Find(v32EditingCode) : null;
+      if (!p) return null;
+      if (v32Has(p.markupAuto)) return { pct: Number(p.markupAuto), from: 'auto' };
+      const m = v32Markup(p.price, p.purchaseCost);
+      return m !== null && m >= 0 ? { pct: m, from: 'actual' } : null;
+    }
+    function v32AutoPrice() {
+      v32AutoNote = '';
+      if (v32PriceTouched) return;
+      const cost = v32Num(document.getElementById('prodPurchaseCost')?.value);
+      const el = document.getElementById('prodPrice');
+      const m = v32EditorMarkup();
+      if (!el || !m || !(cost > 0)) return;
+      const np = v32Price(cost, m.pct);
+      if (Number(el.value) === np) return;
+      el.value = np;
+      v32AutoNote = `Precio recalculado: costo ${formatMoney(cost)} + ${v32Pct(m.pct)} (recargo ${V32_FROM[m.from]}) = <b style="color:#fbbf24;">${formatMoney(np)}</b>. Si querés otro precio, escribilo.`;
+    }
     function v32FillEditor(p) {
       v32EnsureEditorFields();
       v32EditingCode = p ? String(p.code) : '';
+      v32PriceTouched = false; v32AutoNote = '';
       const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
       set('v32ProdBrand', p && p.brand ? p.brand : '');
       set('v32ProdPack', p && Number(p.packUnits) > 1 ? String(p.packUnits) : '');
@@ -508,6 +547,9 @@
         if (ep && ep.noBarcode && codeTyped && codeTyped.toLowerCase() !== String(ep.code).toLowerCase()) {
           if (!v32LinkBarcode(ep.code, codeTyped, 'dueño', true)) return;
           v32EditingCode = codeTyped;
+          // v33: la ventana sigue editando el mismo producto, ya con su código. El stock va como diferencia contra lo
+          // que mostraba al abrir, así que lo que sumó la unión (si se juntó con uno ya cargado) queda.
+          try { const np = v32FindCI(codeTyped); if (prodEditOpen && np) prodEditOpen.code = String(np.code); } catch (e) {}
         }
         const prev = (codeTyped && v32FindCI(codeTyped)) || (v32EditingCode && v32Find(v32EditingCode)) || null;
         const prevPrice = prev ? Number(prev.price || 0) : null;
@@ -700,7 +742,10 @@
       ['costoBulto', ['costo bulto', 'costo del bulto', 'precio bulto', 'precio del bulto']],
       ['costo', ['costo unidad', 'costo por unidad', 'costo unitario', 'costo', 'precio unidad']],
       ['codigo', ['codigo', 'codigo de barras', 'cod', 'ean']],
-      ['recargo', ['recargo', 'recargo %', 'margen']]
+      ['recargo', ['recargo', 'recargo %', 'margen']],
+      // v33 · 📥 Agregar mercadería: cuántas unidades llegaron (o cuántos bultos).
+      ['cantidad', ['cantidad', 'cant', 'unidades', 'cantidad unidades', 'unidades recibidas']],
+      ['bultos', ['bultos', 'cantidad bultos', 'cant bultos', 'bultos recibidos']]
     ];
     function v32SplitLine(l, delim) {
       const out = []; let cur = '', q = false;
@@ -716,7 +761,7 @@
     }
     function v32Delim(l) { return l.includes('\t') ? '\t' : (l.includes(';') ? ';' : ','); }
     function v32ParseList(text) {
-      const out = { sup: '', src: 'lista', fecha: '', rows: [], errors: [] };
+      const out = { sup: '', src: 'lista', fecha: '', rows: [], errors: [], hasQty: false };
       const lines = String(text || '').replace(/\r/g, '').split('\n');
       const nameCols = V32_COLS.find(c => c[0] === 'nombre')[1];
       let h = -1, delim = ';';
@@ -739,6 +784,7 @@
       const head = v32SplitLine(lines[h].trim(), delim).map(v32Norm);
       const map = {};
       V32_COLS.forEach(([k, names]) => { const idx = head.findIndex(x => names.includes(x)); if (idx >= 0) map[k] = idx; });
+      out.hasQty = map.cantidad !== undefined || map.bultos !== undefined;
       if (map.costo === undefined && map.costoBulto === undefined) { out.errors.push('Falta la columna del costo ("costo_unidad" o "costo_bulto").'); return out; }
       for (let i = h + 1; i < lines.length; i++) {
         const raw = lines[i].trim();
@@ -756,7 +802,12 @@
         if (!(cost > 0)) { out.errors.push(`Renglón ${line} (${nombre}): falta el costo o no es válido`); continue; }
         cost = Math.round(cost * 100) / 100;
         const rec = get('recargo') ? v32Num(get('recargo')) : NaN;
-        out.rows.push({ line, nombre, prov: get('prov'), rubro: get('rubro'), marca: get('marca'), bulto, bultoGiven: Boolean(bRaw), costoBulto: Number.isFinite(cb) && cb > 0 ? cb : cost * bulto, cost, codigo: get('codigo').replace(/\s+/g, ''), recargo: Number.isFinite(rec) && rec >= 0 ? rec : null });
+        // v33: cantidad en unidades, o en bultos (× unidades por bulto).
+        const qU = get('cantidad'), qB = get('bultos');
+        let qty = null;
+        if (qU) qty = Math.floor(v32Num(qU)); else if (qB) qty = Math.floor(v32Num(qB)) * bulto;
+        if (qty !== null && !(qty >= 0)) { out.errors.push(`Renglón ${line} (${nombre}): la cantidad "${qU || qB}" no es un número`); continue; }
+        out.rows.push({ line, nombre, qty, prov: get('prov'), rubro: get('rubro'), marca: get('marca'), bulto, bultoGiven: Boolean(bRaw), costoBulto: Number.isFinite(cb) && cb > 0 ? cb : cost * bulto, cost, codigo: get('codigo').replace(/\s+/g, ''), recargo: Number.isFinite(rec) && rec >= 0 ? rec : null });
       }
       return out;
     }
@@ -788,9 +839,13 @@
       return byN.find(p => p.supplier === sup) || byN[0] || null;
     }
     let v32L = null;
-    function v32OpenList() {
-      v32L = { step: 'paste', text: '' };
-      openPasoModal('v32ListModal', '📄 Lista nueva del proveedor', '<div id="v32ListBody"></div>', 640);
+    // v33: mode 'stock' = 📥 Agregar mercadería (la misma listita con cantidades: suma stock, crea los nuevos y
+    // actualiza costos). Sin mode = 📄 Lista de precios del proveedor (solo costos y precios, como en la v32).
+    function v32OpenList(mode) {
+      const m = mode === 'stock' ? 'stock' : 'list';
+      v32L = { step: 'paste', text: '', mode: m };
+      closePasoModal('v32ListModal');
+      openPasoModal('v32ListModal', m === 'stock' ? '📥 Agregar mercadería' : '📄 Lista de precios del proveedor', '<div id="v32ListBody"></div>', 640);
       v32RenderList();
     }
     function v32StaleDays() { const d = Number(secCfg().staleCostDays); return Number.isFinite(d) && d > 0 ? Math.round(d) : V32_STALE_DEFAULT; }
@@ -880,13 +935,16 @@
     function v32RenderList() {
       const body = document.getElementById('v32ListBody'); if (!body || !v32L) return;
       if (v32L.step === 'paste') {
-        body.innerHTML = `<p class="pm-sub" style="margin-bottom:8px; line-height:1.45;">Pegá acá la listita que te armó Claude con la lista de precios o la foto de la factura (botón "Copiar" del chat). Antes de cambiar nada, la caja te muestra producto por producto cómo queda.</p>
-          <textarea class="input-ctrl" id="v32ListText" rows="9" placeholder="proveedor: Coca-Cola&#10;origen: factura&#10;nombre;nombre_proveedor;rubro;marca;bulto;costo_bulto;costo_unidad;codigo;recargo&#10;Coca-Cola 2,25 L;Coca 2.25lt;Gaseosas;Coca-Cola;6;28654;;;" style="width:100%; font-family:monospace; font-size:0.8rem;">${escapeHtml(v32L.text || '')}</textarea>
+        const stockMode = v32L.mode === 'stock';
+        body.innerHTML = `<p class="pm-sub" style="margin-bottom:8px; line-height:1.45;">${stockMode
+            ? 'Pegá acá la listita que te armó Claude con lo que llegó (remito, factura o tu mensaje), <b>con las cantidades</b>. Lo que ya está en la caja suma stock; lo nuevo se crea con su código, su stock y su precio. Antes de cambiar nada, la caja te muestra producto por producto cómo queda.'
+            : 'Pegá acá la listita que te armó Claude con la lista de precios del proveedor (botón "Copiar" del chat). Cambia costos y precios; <b>no toca el stock</b>. Antes de cambiar nada, la caja te muestra producto por producto cómo queda.'}</p>
+          <textarea class="input-ctrl" id="v32ListText" rows="9" placeholder="${stockMode ? 'proveedor: Coca-Cola&#10;origen: remito&#10;nombre;nombre_proveedor;rubro;marca;bulto;costo_bulto;costo_unidad;codigo;recargo;cantidad&#10;Coca-Cola 2,25 L;Coca 2.25lt;Gaseosas;Coca-Cola;6;28654;;7790895000997;;24' : 'proveedor: Coca-Cola&#10;origen: lista&#10;nombre;nombre_proveedor;rubro;marca;bulto;costo_bulto;costo_unidad;codigo;recargo&#10;Coca-Cola 2,25 L;Coca 2.25lt;Gaseosas;Coca-Cola;6;28654;;;'}" style="width:100%; font-family:monospace; font-size:0.8rem;">${escapeHtml(v32L.text || '')}</textarea>
           <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
             <button class="btn btn-amber" type="button" id="v32ListRead" style="flex:1;">Leer lista</button>
             <label class="btn" style="cursor:pointer;">📎 Archivo<input type="file" id="v32ListFile" accept=".txt,.csv,text/plain,text/csv" style="display:none;"/></label>
           </div>
-          <details style="margin-top:14px;"><summary class="pm-sub" style="cursor:pointer;">⚙️ Aviso de costos viejos</summary>
+          <details style="margin-top:14px;${stockMode ? ' display:none;' : ''}"><summary class="pm-sub" style="cursor:pointer;">⚙️ Aviso de costos viejos</summary>
             <div style="display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap;"><span class="pm-sub">Avisar en Control del día si un proveedor pasa</span><input class="input-ctrl" id="v32StaleDays" type="text" inputmode="numeric" value="${v32StaleDays()}" style="width:70px; text-align:center;"/><span class="pm-sub">días sin lista ni factura.</span><button class="btn pm-small" type="button" id="v32StaleSave">Guardar</button></div>
           </details>`;
         document.getElementById('v32ListRead').addEventListener('click', () => v32ReadList(document.getElementById('v32ListText').value));
@@ -915,6 +973,7 @@
           <datalist id="v32SupList">${folders.map(f => `<option value="${escapeHtml(f.name)}"></option>`).join('')}</datalist>
           <span class="pm-sub">Origen: ${escapeHtml(srcTxt)}${v32L.fecha ? ' · ' + escapeHtml(v32L.fecha) : ''}</span>
         </div>
+        ${v32L.mode === 'stock' ? v32PendingOrderWarn(sup) : ''}
         ${v32Folder(sup) ? '' : `<div class="v32-warn">⚠️ <b>${escapeHtml(sup)}</b> no es un proveedor de la caja: se va a crear nuevo. Si es uno que ya tenés escrito distinto, elegilo arriba.</div>`}
         ${v32L.parseErrors.length ? `<div class="v32-warn">${v32L.parseErrors.slice(0, 20).map(e => '• ' + escapeHtml(e)).join('<br>')}</div>` : ''}
         ${sugg.map((s, k) => `<div class="v32-sugg ${s.avg < 0 ? 'good' : ''}">${s.avg < 0
@@ -925,7 +984,7 @@
           ${sec('🆕 Productos nuevos', news, '#34d399')}
           ${sec('🔄 Hoy se los comprás a otro proveedor', offers, '#38bdf8')}
           ${errs.length ? `<h4 style="margin:12px 0 6px; color:#fca5a5;">⚠️ Con problemas, no se cargan (${errs.length})</h4>` + errs.map(r => `<div class="v32-row off" id="v32Row${r.i}"><b>${escapeHtml(r.nombre)}</b><div class="pm-sub">${escapeHtml(r.err)}</div>${r.dupe ? `<div><button class="btn pm-small" type="button" data-i="${r.i}" data-act="find">🔎 Es otro producto que ya tengo</button></div>${r.finding ? `<div class="v32-find"><input class="input-ctrl" type="text" data-i="${r.i}" data-f="find" placeholder="Buscá por nombre o código" value="${escapeHtml(r.findQ || '')}"/><div id="v32Find${r.i}"></div></div>` : ''}` : ''}</div>`).join('') : ''}
-          ${same.length ? `<details style="margin:10px 0;"><summary class="pm-sub" style="cursor:pointer;">✓ ${same.length} siguen igual (se anota que se revisaron hoy)</summary>${same.map(v32RowHtml).join('')}</details>` : ''}
+          ${same.length ? `<details style="margin:10px 0;"><summary class="pm-sub" style="cursor:pointer;">✓ ${same.length} ${v32L.mode === 'stock' ? 'con el mismo precio (suman stock)' : 'siguen igual (se anota que se revisaron hoy)'}</summary>${same.map(v32RowHtml).join('')}</details>` : ''}
         </div>
         <div id="v32ListSum" class="pm-sub" style="margin-top:8px;"></div>
         <div style="display:flex; gap:8px; margin-top:8px;">
@@ -959,28 +1018,44 @@
           <label class="v32-chk"><input type="checkbox" data-i="${i}" data-f="on" ${r.on ? 'checked' : ''}/> Agregar</label>
           <input class="input-ctrl v32-name" type="text" data-i="${i}" data-f="name" value="${escapeHtml(r.name)}"/>
           ${provTxt}<div class="pm-sub">${place}${r.codigo ? ' · código ' + escapeHtml(r.codigo) : ' · sin código de barras (se une al escanearlo)'}</div>
-          <div class="pm-sub">${bultoTxt}costo <b>${formatMoney(r.cost)}</b> por unidad</div>
+          <div class="pm-sub">${bultoTxt}costo <b>${formatMoney(r.cost)}</b> por unidad${v32QtyTxt(r, null)}</div>
           <div class="v32-line">${pctInput} ${fromTxt} · ${priceTxt}</div>
           <div><button class="btn pm-small" type="button" data-i="${i}" data-act="find">🔎 Es uno que ya tengo</button></div>
           ${r.finding ? `<div class="v32-find"><input class="input-ctrl" type="text" data-i="${i}" data-f="find" placeholder="Buscá por nombre o código" value="${escapeHtml(r.findQ || '')}"/><div id="v32Find${i}"></div></div>` : ''}
         </div>`;
       }
       const p = c.p;
+      const qtyTxt = v32QtyTxt(r, p);
       const dCost = c.oldCost > 0 ? (r.cost - c.oldCost) / c.oldCost * 100 : null;
       const costTxt = `${bultoTxt}costo ${formatMoney(c.oldCost)} → <b>${formatMoney(r.cost)}</b>${dCost !== null && Math.abs(dCost) >= 0.05 ? ` <span style="color:${dCost > 0 ? '#fca5a5' : '#34d399'};">(${dCost > 0 ? '+' : '−'}${v32Pct(Math.abs(dCost))})</span>` : ''}${dCost !== null && Math.abs(dCost) > 50 ? ' <span class="v32-tag" style="color:#fca5a5; border-color:#fca5a5;">⚠️ cambia mucho: revisá</span>' : ''}`;
       if (r.kind === 'offer') {
         return `<div class="v32-row${r.move ? '' : ' off'}" id="v32Row${i}">
           <b>${escapeHtml(p.name)}</b>${provTxt}
           <div class="pm-sub">Hoy se lo comprás a <b>${escapeHtml(p.supplier)}</b> a ${formatMoney(c.oldCost)} · en ${escapeHtml(v32L.sup)}: <b>${formatMoney(r.cost)}</b>${dCost !== null ? ` <span style="color:${dCost > 0 ? '#fca5a5' : '#34d399'};">(${dCost > 0 ? '+' : '−'}${v32Pct(Math.abs(dCost))})</span>` : ''}</div>
+          ${qtyTxt ? `<div class="pm-sub">${qtyTxt.replace(/^ · /, '')} (se suma aunque no lo pases de proveedor)</div>` : ''}
           <label class="v32-chk"><input type="checkbox" data-i="${i}" data-f="move" ${r.move ? 'checked' : ''}/> Pasar este producto a ${escapeHtml(v32L.sup)}</label>
           ${r.move ? `<div class="v32-line">${pctInput} ${fromTxt} · ${priceTxt}</div>` : ''}
         </div>`;
       }
       return `<div class="v32-row${r.on ? '' : ' off'}" id="v32Row${i}">
         <label class="v32-chk"><input type="checkbox" data-i="${i}" data-f="on" ${r.on ? 'checked' : ''}/> <b>${escapeHtml(p.name)}</b></label>${provTxt}
-        <div class="pm-sub">${costTxt}</div>
+        <div class="pm-sub">${costTxt}${qtyTxt}</div>
         <div class="v32-line">${pctInput} ${fromTxt} · ${priceTxt}</div>
       </div>`;
+    }
+    // v33 · 📥 Agregar mercadería: texto "+24 al stock (hay 10 → 34)" de cada renglón.
+    function v32QtyTxt(r, p) {
+      if (!v32L || v32L.mode !== 'stock' || !(r.qty > 0)) return '';
+      const packs = r.bulto > 1 && r.qty % r.bulto === 0 ? ` = ${r.qty / r.bulto} bulto${r.qty / r.bulto === 1 ? '' : 's'}` : '';
+      return ` · <b style="color:#34d399;">📦 +${r.qty}${packs} al stock</b>` + (p ? ` <span style="color:#a1a1aa;">(hay ${Number(p.stock || 0)} → ${Math.max(0, Number(p.stock || 0)) + r.qty})</span>` : '');
+    }
+    // Pedidos de ese proveedor que todavía no se recibieron: esa mercadería entra por la recepción del pedido.
+    function v32PendingOrders(sup) {
+      try { return (purchaseOrders || []).filter(o => o && (o.status === 'sent' || o.status === 'received') && v32Norm(o.supplier) === v32Norm(sup)); } catch (e) { return []; }
+    }
+    function v32PendingOrderWarn(sup) {
+      const n = v32PendingOrders(sup).length;
+      return n ? `<div class="v32-warn" id="v32OrderWarn">⚠️ Hay <b>${n === 1 ? 'un pedido' : n + ' pedidos'} en camino de ${escapeHtml(sup)}</b>. Si esto es ese pedido, <b>recibilo desde el pedido</b> (Control del día → Pedidos), así la cajera lo cuenta y el stock no se suma dos veces. Usá Agregar mercadería solo para lo que llegó por fuera del pedido.</div>` : '';
     }
     function v32ListSummary() {
       const el = document.getElementById('v32ListSum'); if (!el || !v32L) return;
@@ -988,7 +1063,8 @@
       const nPrice = rows.filter(r => (r.kind === 'upd' && r.on) || (r.kind === 'offer' && r.move)).filter(r => { const c = v32RowCalc(r); return c.newPrice !== c.oldPrice; }).length;
       const nNew = rows.filter(r => r.kind === 'new' && r.on).length;
       const nMove = Object.values(v32L.moveBrands).filter(Boolean).length;
-      el.innerHTML = `Al aplicar: <b>${nPrice}</b> precios nuevos (etiquetas para la cajera) · <b>${nNew}</b> productos nuevos${nMove ? ` · <b>${nMove}</b> ${nMove === 1 ? 'marca pasa' : 'marcas pasan'} a ${escapeHtml(v32L.sup)}` : ''}. Se puede deshacer.`;
+      const units = v32L.mode === 'stock' ? rows.filter(r => r.qty > 0 && !((r.kind === 'upd' || r.kind === 'new') && !r.on)).reduce((a, r) => a + r.qty, 0) : 0;
+      el.innerHTML = `Al aplicar: ${v32L.mode === 'stock' ? `<b style="color:#34d399;">${units}</b> unidades al stock · ` : ''}<b>${nPrice}</b> precios nuevos (etiquetas para la cajera) · <b>${nNew}</b> productos nuevos${nMove ? ` · <b>${nMove}</b> ${nMove === 1 ? 'marca pasa' : 'marcas pasan'} a ${escapeHtml(v32L.sup)}` : ''}. Se puede deshacer.`;
     }
     function v32ListEvent(e) {
       const t = e.target, i = Number(t.dataset.i), f = t.dataset.f;
@@ -1045,7 +1121,15 @@
         if (!sup || !sup.trim()) return;
       }
       const ex = folders.find(f => v32Norm(f.name) === v32Norm(sup));
-      v32L = { step: 'review', text, sup: ex ? ex.name : sup.trim(), src: parsed.src, fecha: parsed.fecha, parsedRows: parsed.rows, parseErrors: parsed.errors, moveBrands: {} };
+      const mode = v32L && v32L.mode === 'stock' ? 'stock' : 'list';
+      if (mode === 'stock') {
+        // Sin cantidad no hay nada que sumar: ese renglón no entra (se avisa).
+        const noQty = parsed.rows.filter(r => !(r.qty > 0));
+        noQty.forEach(r => parsed.errors.push(`Renglón ${r.line} (${r.nombre}): falta la cantidad que llegó`));
+        parsed.rows = parsed.rows.filter(r => r.qty > 0);
+        if (!parsed.rows.length) { showToast(parsed.hasQty ? 'Ningún renglón tiene cantidad' : 'Esta listita no trae la columna "cantidad". Para cambiar solo precios usá 📄 Lista de precios del proveedor.', true); return; }
+      } else if (parsed.hasQty) parsed.errors.unshift('Esta listita trae cantidades: acá solo se actualizan costos y precios, el stock no se toca. Para sumar stock usá 📥 Agregar mercadería.');
+      v32L = { step: 'review', mode, text, sup: ex ? ex.name : sup.trim(), src: parsed.src, fecha: parsed.fecha, parsedRows: parsed.rows, parseErrors: parsed.errors, moveBrands: {} };
       v32L.rows = v32PrepareRows(parsed, v32L.sup);
       v32RenderList();
     }
@@ -1066,6 +1150,14 @@
       const touched = new Set(rows.filter(r => r.pid).map(r => r.pid));
       moves.forEach(s => products.filter(p => p.supplier === s.from && p.category === s.cat && v32Norm(p.brand) === v32Norm(s.brand)).forEach(p => touched.add(String(p.code))));
       if (!v32Folder(sup) && !confirm(`"${sup}" no es un proveedor de la caja. ¿Crearlo nuevo y aplicar la lista?`)) return;
+      const stockMode = v32L.mode === 'stock';
+      // v33: la misma listita pegada dos veces sumaría el stock dos veces: se pregunta.
+      const sig = stockMode ? String(v32L.text || '').replace(/\s+/g, ' ').trim() : '';
+      if (stockMode && sig) {
+        let last = null; try { last = JSON.parse(localStorage.getItem('paso_pos_last_stock_list') || 'null'); } catch (e) {}
+        if (last && last.sig === sig && Date.now() - Number(last.at || 0) < 36 * 3600000 && !confirm(`Esta misma listita ya se aplicó ${new Date(last.at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}.\n\nSi la aplicás otra vez, el stock se suma de nuevo.\n\n¿Sumarla otra vez?`)) return;
+      }
+      if (stockMode && v32PendingOrders(sup).length && !confirm(`Hay un pedido en camino de ${sup}.\n\nSi esta mercadería es la de ese pedido, cancelá y recibila desde el pedido (si no, el stock se suma dos veces).\n\n¿Es mercadería que llegó POR FUERA del pedido y querés sumarla igual?`)) return;
       const newRows = rows.filter(r => r.kind === 'new' && r.on);
       const reserved = new Set();
       newRows.forEach(r => {
@@ -1074,7 +1166,10 @@
         reserved.add(c.toLowerCase());
         r.newCode = c;
       });
-      v32Snapshot(`lista de ${sup} (${src})`, Array.from(touched), newRows.map(r => r.newCode));
+      v32Snapshot(`${stockMode ? 'mercadería' : 'lista'} de ${sup} (${src})`, Array.from(touched), newRows.map(r => r.newCode));
+      const undoEntry = catalogUndoStack[catalogUndoStack.length - 1];
+      const stockAdds = [];
+      let nUnits = 0;
       const now = v32Today();
       const srcLabel = src === 'lista' ? 'lista de ' + sup : src + ' de ' + sup;
       v32EnsureFolder(sup);
@@ -1083,6 +1178,17 @@
         p.supplierNames = v32UpsertBy(p.supplierNames, x => x.sup, { sup, name: r.prov || r.nombre });
         p.offers = v32UpsertBy(p.offers, x => x.sup, { sup, unitCost: r.cost, date: now, src });
       };
+      // v33 · 📥 Agregar mercadería: lo que ya está en la caja SUMA stock (nunca se reemplaza).
+      if (stockMode) rows.forEach(r => {
+        if (r.kind === 'new' || !(r.qty > 0)) return;
+        const p = v32Find(r.pid); if (!p) return;
+        if (r.kind === 'upd' && !r.on) return;
+        p.stock = Math.max(0, Number(p.stock || 0)) + r.qty;
+        recordStockMovement(p.code, r.qty, 'agregar mercadería (' + srcLabel + ')');
+        if (p.stock > Number(p.minStock || 0)) p.alertedLow = false;
+        p.updatedAt = Date.now();
+        stockAdds.push({ code: String(p.code), qty: r.qty }); nUnits += r.qty;
+      });
       rows.forEach(r => {
         if (r.kind === 'new') return;
         const p = v32Find(r.pid); if (!p) return;
@@ -1128,7 +1234,7 @@
         const p = {
           code: r.newCode, name: r.name || r.nombre, supplier: sup, category: cat, price, purchaseCost: r.cost,
           costHistory: [{ cost: r.cost, date: now, source: srcLabel, previousCost: 0 }],
-          stock: 0, minStock: 0, alertedLow: false, expiryDate: '', timedDiscount: null,
+          stock: stockMode && r.qty > 0 ? r.qty : 0, minStock: stockMode && !noBarcode ? 5 : 0, alertedLow: false, expiryDate: '', timedDiscount: null,
           supplierNames: [{ sup, name: r.prov || r.nombre }], offers: [{ sup, unitCost: r.cost, date: now, src }],
           costAt: now, costSrc: src, labelPrice: noBarcode ? price : 0, updatedAt: Date.now()
         };
@@ -1139,6 +1245,7 @@
         else p.markupAuto = v32R4(pct);
         if (noBarcode) p.noBarcode = true;
         products.push(p);
+        if (p.stock > 0) { recordStockMovement(p.code, p.stock, 'agregar mercadería (' + srcLabel + ')'); stockAdds.push({ code: String(p.code), qty: p.stock }); nUnits += p.stock; }
         deletedProductCodes = deletedProductCodes.filter(x => String(x && typeof x === 'object' ? x.code : x) !== String(p.code));
       });
       let nMoved = 0;
@@ -1148,14 +1255,17 @@
       saveData(KEYS.PRODUCTS, products); saveData(KEYS.FOLDERS, folders);
       pushToCloud();
       const nWait = newRows.filter(r => r.newCode !== r.codigo).length;
-      recordAuditEvent('LISTA_PROVEEDOR', `${sup} (${src}): ${nPrices} precios nuevos, ${newRows.length} productos nuevos${nMoved ? ', ' + nMoved + ' pasados de proveedor' : ''}`);
+      if (undoEntry && undoEntry.v32 && stockAdds.length) undoEntry.v32.stockAdds = stockAdds;
+      if (stockMode && sig) { try { localStorage.setItem('paso_pos_last_stock_list', JSON.stringify({ sig, at: Date.now() })); } catch (e) {} }
+      recordAuditEvent(stockMode ? 'MERCADERIA_AGREGADA' : 'LISTA_PROVEEDOR', `${sup} (${src}): ${stockMode ? nUnits + ' unidades al stock en ' + stockAdds.length + ' productos, ' : ''}${nPrices} precios nuevos, ${newRows.length} productos nuevos${nMoved ? ', ' + nMoved + ' pasados de proveedor' : ''}`);
       renderFoldersAndProducts();
       try { updateCashierBadges(); } catch (e) {}
       const labels = (typeof pendingLabelProducts === 'function') ? pendingLabelProducts().length : nPrices;
       v32L.step = 'done';
       v32L.doneHtml = `<div style="text-align:center; font-size:2rem;">✅</div>
-        <h3 style="text-align:center; margin:4px 0 12px;">Lista de ${escapeHtml(sup)} aplicada</h3>
+        <h3 style="text-align:center; margin:4px 0 12px;">${stockMode ? 'Mercadería de ' + escapeHtml(sup) + ' agregada' : 'Lista de ' + escapeHtml(sup) + ' aplicada'}</h3>
         <div class="mob-card" style="line-height:1.6;">
+          ${stockMode ? `📦 <b>${nUnits}</b> unidades sumadas al stock en <b>${stockAdds.length}</b> productos<br>` : ''}
           💲 <b>${nPrices}</b> precios nuevos${nSame ? ` · ${nSame} siguieron igual` : ''}<br>
           🆕 <b>${newRows.length}</b> productos nuevos${nWait ? ` · <b>${nWait}</b> esperando código de barras` : ''}<br>
           ${nOffers ? `🔄 ${nOffers} precios de otro proveedor anotados para comparar<br>` : ''}
@@ -1205,7 +1315,7 @@
       try { selectedCodes.delete(old); } catch (e) {}
       try { pmSel.delete(old); } catch (e) {}
       // Las fotos completas de "Deshacer" todavía tienen el código viejo: no se pueden usar sin desarmar la unión.
-      catalogUndoStack = catalogUndoStack.filter(x => !x.products);
+      catalogUndoStack = catalogUndoStack.filter(x => x.v32 || x.priceOnly);
       updateUndoButtonUI();
       saveData(KEYS.PRODUCTS, products);
       pushToCloud();
@@ -1225,7 +1335,10 @@
       other.supplierNames = v32Arr(other.supplierNames).filter(x => !v32Arr(p.supplierNames).some(y => y.sup === x.sup)).concat(v32Arr(p.supplierNames));
       other.offers = v32Arr(other.offers).filter(x => !v32Arr(p.offers).some(y => y.sup === x.sup)).concat(v32Arr(p.offers));
       other.linkedFrom = v32Arr(other.linkedFrom).concat([String(p.code)]).slice(-5);
-      other.code = keepCode; other.stock = keepStock;
+      // v33: el stock del que esperaba código se SUMA al del que ya estaba (antes se perdía).
+      const extra = Math.max(0, Number(p.stock || 0));
+      other.code = keepCode; other.stock = Math.max(0, Number(keepStock || 0)) + extra;
+      if (extra > 0) recordStockMovement(other.code, extra, 'unión de código');
       if (!(Number(other.minStock) > 0)) other.minStock = 5;
       other.updatedAt = Date.now();
       products = products.filter(x => x !== p);
@@ -1238,7 +1351,7 @@
         if (name === 'products' && data && typeof data === 'object') {
           const linked = new Set();
           products.forEach(p => v32Arr(p && p.linkedFrom).forEach(c => linked.add(fbKey(String(c)))));
-          if (linked.size) Object.keys(data).forEach(k => { const rec = data[k]; if (rec && !rec.deleted && linked.has(k)) { data[k] = { deleted: true, _u: rec._u }; again.push(k); } });
+          if (linked.size) Object.keys(data).forEach(k => { const rec = data[k]; if (rec && !rec.deleted && !rec.reusedCode && linked.has(k)) { data[k] = { deleted: true, _u: rec._u }; again.push(k); } });
         }
         const r = _v32ApplyMutable.apply(this, arguments);
         if (again.length) {

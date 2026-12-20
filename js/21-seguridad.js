@@ -31,7 +31,8 @@
       return auditOfDay(['CONTEO_CIEGO', 'CONTEO_SALTEADO'], localDateStamp(new Date())).length > 0;
     }
     function pickBlindCountProducts(n) {
-      const pool = products.filter(p => p && p.code && !p.deleted);
+      // v33: solo productos que hay (stock mayor a 0) y que ya tienen su código de barras.
+      const pool = products.filter(p => p && p.code && !p.deleted && !p.noBarcode && Number(p.stock || 0) > 0);
       const chosen = [];
       const bag = pool.map(p => ({ p, w: p.sensitive ? 4 : 1 }));
       while (chosen.length < n && bag.length) {
@@ -44,14 +45,33 @@
       return chosen;
     }
     let blindCountList = [];
-    function openBlindCount() {
+    let blindTyped = [], blindOpenAt = 0;
+    // v33: los productos del conteo se sortean UNA vez por día (abrir y cerrar no cambia la lista).
+    function blindDayList() {
       const n = Math.max(1, Math.min(30, Number(secCfg().blindCountN) || 5));
-      blindCountList = pickBlindCountProducts(n);
-      if (!blindCountList.length) { showToast('No hay productos cargados para contar', true); return; }
+      // La lista se anota como un evento del registro (CONTEO_LISTA): así viaja a los otros equipos sin tocar la
+      // configuración compartida (que se sube entera: la caja podría pisar un cambio del dueño).
+      const today = localDateStamp(new Date());
+      const evs = auditOfDay(['CONTEO_LISTA'], today).filter(a => Array.isArray(a.codes) && a.codes.length);
+      const ev = evs.length ? evs.reduce((a, b) => (Number(a.id) <= Number(b.id) ? a : b)) : null;   // si hubo dos, vale la primera
+      let list = ev ? ev.codes.map(c => products.find(p => String(p.code) === String(c))).filter(Boolean) : [];
+      if (!list.length) {
+        list = pickBlindCountProducts(n);
+        if (list.length) {
+          recordAuditEvent('CONTEO_LISTA', list.length + ' productos sorteados para el conteo de hoy', 0, { codes: list.map(p => String(p.code)) });
+          try { pushToCloud(); } catch (e) {}
+        }
+      }
+      return list;
+    }
+    function openBlindCount() {
+      blindCountList = blindDayList();
+      blindTyped = []; blindOpenAt = Date.now();
+      if (!blindCountList.length) { showToast('No hay productos con stock para contar', true); return; }
       const rows = blindCountList.map((p, i) => `
         <div style="display:flex; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid #27272a;">
           <div style="flex:1; min-width:0;"><strong>${escapeHtml(p.name)}</strong><div style="font-size:0.74rem; color:#a1a1aa;">Código ${escapeHtml(p.code)}</div></div>
-          <input class="input-ctrl" id="bc_${i}" type="number" min="0" inputmode="numeric" placeholder="¿Cuántos hay?" style="width:120px; text-align:center;"/>
+          <input class="input-ctrl" id="bc_${i}" type="number" min="0" inputmode="numeric" placeholder="¿Cuántos hay?" oninput="blindTyped[${i}] = Date.now()" style="width:120px; text-align:center;"/>
         </div>`).join('');
       openPasoModal('blindCountModal', '📦 Conteo del día', `
         <p style="font-size:0.86rem; color:#d4d4d8; margin-bottom:8px;">Contá cuántas unidades hay de cada producto <b>en la góndola y en el depósito</b>, y escribí el número. Si no hay ninguna, poné 0.</p>
@@ -68,8 +88,14 @@
         if (raw === '' || !(Number(raw) >= 0)) { showToast('Falta el número de ' + blindCountList[i].name, true); document.getElementById('bc_' + i)?.focus(); return; }
         const p = products.find(x => String(x.code) === String(blindCountList[i].code)) || blindCountList[i];
         const counted = Math.floor(Number(raw));
-        const expected = Number(p.stock || 0);
-        items.push({ code: String(p.code), name: p.name, expected, counted, diff: counted - expected, price: Number(p.price || 0) });
+        // v33: se compara contra el stock del momento en que escribió el número: lo que se vendió (o entró)
+        // después, mientras seguía contando, no sale como diferencia.
+        const since = Number(blindTyped[i] || blindOpenAt || 0);
+        const later = since ? stockMovements.reduce((a, m) => a + (m && String(m.code) === String(p.code) && Number(m.createdAt || 0) > since ? Number(m.delta || 0) : 0), 0) : 0;
+        const expected = Math.max(0, Number(p.stock || 0) - later);
+        const item = { code: String(p.code), name: p.name, expected, counted, diff: counted - expected, price: Number(p.price || 0) };
+        if (later) item.moved = later;
+        items.push(item);
       }
       const diffs = items.filter(x => x.diff !== 0);
       const lost = diffs.reduce((a, x) => a + Math.abs(x.diff) * x.price, 0);
@@ -78,6 +104,41 @@
       closePasoModal('blindCountModal');
       showToast('✓ Conteo guardado. ¡Gracias!');
       renderSecTaskBanner();
+    }
+    // v33: cada diferencia del conteo se puede corregir desde acá. Se aplica la DIFERENCIA (no el número
+    // contado), así lo vendido después del conteo se respeta. La diferencia original queda en el historial.
+    function blindAdjusted(countId, code) {
+      return auditLogs.find(a => a && a.kind === 'CONTEO_AJUSTE' && String(a.countId) === String(countId) && String(a.code) === String(code)) || null;
+    }
+    function blindDiffRowHtml(a, x) {
+      const adj = blindAdjusted(a.id, x.code);
+      const exists = products.some(p => String(p.code) === String(x.code));
+      return `<div style="color:#fecaca; font-size:0.8rem; display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:2px 0;"><span>• ${escapeHtml(x.name)}: el sistema dice ${x.expected}, contó ${x.counted} (${x.diff > 0 ? '+' : ''}${x.diff})${x.moved ? ' <span style="color:#a1a1aa;">· hubo movimientos mientras contaba, ya tenidos en cuenta</span>' : ''}</span>
+        ${adj ? `<span style="color:${adj.skip ? '#a1a1aa' : '#34d399'};">${adj.skip ? '· se dejó como estaba' : '✓ stock ajustado'}${adj.person ? ' por ' + escapeHtml(adj.person) : ''}</span>` : (exists ? `<button class="btn pm-small" type="button" onclick="blindAdjust('${escAttr(String(a.id))}','${escAttr(String(x.code))}')">Ajustar a lo contado</button>` : '')}</div>`;
+    }
+    function blindAdjust(countId, code) {
+      const a = auditLogs.find(x => x && x.kind === 'CONTEO_CIEGO' && String(x.id) === String(countId));
+      const it = a && (Array.isArray(a.items) ? a.items : []).find(x => String(x.code) === String(code));
+      const p = products.find(x => String(x.code) === String(code));
+      if (!a || !it || !p) { showToast('Ese conteo o ese producto ya no está', true); return; }
+      if (blindAdjusted(countId, code)) { showToast('Esa diferencia ya se ajustó', true); return; }
+      const diff = Number(it.diff || 0);
+      if (!diff) return;
+      // El movimiento lleva un número fijo (sale del conteo y del renglón): si dos equipos ajustan lo mismo, la
+      // nube lo aplica una sola vez.
+      const idx = Math.max(0, (Array.isArray(a.items) ? a.items : []).indexOf(it));
+      const fixedId = Number(a.id) + 1 + idx;
+      if (stockMovements.some(m => m && String(m.id) === String(fixedId))) { showToast('Esa diferencia ya se ajustó', true); return; }
+      const now = Number(p.stock || 0), after = Math.max(0, now + diff);
+      if (!confirm(`${p.name}\n\nEn el conteo: el sistema decía ${it.expected} y se contaron ${it.counted} (${diff > 0 ? '+' : ''}${diff}).\nStock ahora: ${now} → queda en ${after}.\n\n¿Ajustar el stock?`)) return;
+      p.stock = after; p.updatedAt = Date.now();
+      recordStockMovement(p.code, after - now, 'ajuste por conteo', fixedId);
+      recordAuditEvent('CONTEO_AJUSTE', `${p.name}: ${diff > 0 ? '+' : ''}${diff} por el conteo (stock ${now} → ${after})`, Math.abs(diff) * Number(p.price || 0), { countId: String(countId), code: String(code), diff });
+      saveData(KEYS.PRODUCTS, products);
+      try { pushToCloud(); } catch (e) {}
+      try { renderSecurityModal(); } catch (e) {}
+      try { if (typeof renderDailyTab === 'function' && document.getElementById('dailyBody')) renderDailyTab(); } catch (e) {}
+      showToast(`✓ Stock de ${p.name}: ${now} → ${after}`);
     }
     function snoozeBlindCount() {
       try { localStorage.setItem(SEC_SNOOZE_KEY, String(Date.now() + 30 * 60000)); } catch (e) {}
@@ -224,7 +285,7 @@
         const items = Array.isArray(a.items) ? a.items : [];
         const diffs = items.filter(x => Number(x.diff) !== 0);
         return `<div style="${box}">${escapeHtml(secWhen(a))} · ${escapeHtml(a.device || '')} · ${items.length} productos · ${diffs.length ? '<span style="color:#fca5a5;">' + diffs.length + ' con diferencia</span>' : '<span style="color:#34d399;">todo bien</span>'}
-          ${diffs.map(x => `<div style="color:#fecaca; font-size:0.8rem;">• ${escapeHtml(x.name)}: el sistema dice ${x.expected}, contó ${x.counted} (${x.diff > 0 ? '+' : ''}${x.diff})</div>`).join('')}</div>`;
+          ${diffs.map(x => blindDiffRowHtml(a, x)).join('')}</div>`;
       }).join('') : '<span style="color:#71717a; font-size:0.84rem;">Todavía no hay conteos.</span>';
       countBody += `<div style="margin-top:8px; font-size:0.82rem;"><b>Productos sensibles</b> (salen más seguido en el conteo): ${sens.length ? sens.map(p => `<span style="display:inline-block; background:#27272a; border-radius:8px; padding:2px 8px; margin:2px;">${escapeHtml(p.name)} <a href="#" onclick="toggleSensitive('${escAttr(p.code)}'); return false;" style="color:#fca5a5;">✕</a></span>`).join('') : '<span style="color:#71717a;">ninguno</span>'}</div>
         <input class="input-ctrl" id="secSensSearch" placeholder="Buscar producto para marcar como sensible (ej. fernet)" oninput="renderSensSearch()" style="margin-top:6px; padding:6px 8px;"/>

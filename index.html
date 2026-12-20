@@ -673,7 +673,6 @@
 <div class="modal-head">
 <h3>⚙️ Panel de Control — Paso Bebidas y Mini Market</h3>
 <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-<button class="btn btn-amber" onclick="openProductLoader()">📋 Cargar productos</button>
 <button class="btn" onclick="manualSyncNow()">🔄 Sincronizar</button>
 <button class="btn btn-green" onclick="downloadFullBackup()">💾 Copia de Seguridad</button>
 <button class="btn" onclick="openSecurityModal()" title="Conteo ciego, cancelaciones, arqueos y DNI sospechosos">🔒 Seguridad</button>
@@ -696,7 +695,7 @@
 <!-- v20: Productos y Stock pensado para el celular -->
 <div id="pmTop">
 <div class="pm-row"><input class="input-ctrl" id="pmSearch" placeholder="🔍 Buscar o escanear (nombre o código)" oninput="pmOnSearch()" onkeydown="if(event.key==='Enter') pmSearchEnter()" style="flex:1; min-width:0;"/><button class="btn btn-amber" onclick="pmScanToSearch()" title="Escanear con la cámara" type="button">📷</button></div>
-<div class="pm-row pm-main-btns"><button class="btn btn-white" onclick="pmOpenNew()" type="button">＋ Nuevo</button><button class="btn btn-amber" onclick="pmOpenPrices()" type="button">💲 Precios</button><button class="btn btn-green" onclick="pmOpenLoad()" type="button">📥 Cargar mercadería</button><button class="btn" onclick="printPriceList()" type="button">🖨️ Lista de precios</button><button class="btn btn-amber" onclick="v32OpenList()" type="button" title="Pegar la listita que arma Claude con la lista de precios o la factura del proveedor">📄 Lista del proveedor</button></div><div id="priceListWarn"></div>
+<div class="pm-row pm-main-btns"><button class="btn btn-white" onclick="pmOpenNew()" type="button">＋ Nuevo</button><button class="btn btn-green" onclick="v32OpenList('stock')" type="button" title="Pegar la listita que arma Claude con lo que llegó: suma el stock, crea los productos nuevos y actualiza el costo">📥 Agregar mercadería</button><button class="btn" onclick="printPriceList()" type="button">🖨️ Lista de precios</button><button class="btn btn-amber" onclick="v32OpenList()" type="button" title="Pegar la listita que arma Claude con la lista de precios del proveedor: actualiza costos y precios, no toca el stock">📄 Lista de precios del proveedor</button></div><div id="priceListWarn"></div>
 <div id="pmFilters"></div>
 <div id="pmCards"></div>
 <details id="pmTools" style="margin-top:12px; background:#050505; border:1px solid #27272a; border-radius:12px; padding:10px 12px;">

@@ -657,15 +657,20 @@
       const name = document.getElementById('prodName').value.trim();
       const supplier = document.getElementById('prodSupplierSelect').value || 'Sin Proveedor';
       const category = document.getElementById('prodSubfolderSelect').value || 'General';
-      const price = Number(document.getElementById('prodPrice').value);
+      let price = Number(document.getElementById('prodPrice').value);
       const purchaseCostRaw = document.getElementById('prodPurchaseCost')?.value;
-      const purchaseCost = purchaseCostRaw === '' || purchaseCostRaw == null ? null : Math.max(0, Number(purchaseCostRaw));
-      const stock = Number(document.getElementById('prodStock').value || 0);
+      let purchaseCost = purchaseCostRaw === '' || purchaseCostRaw == null ? null : Math.max(0, Number(purchaseCostRaw));
+      let stock = Number(document.getElementById('prodStock').value || 0);
+      // v33: el producto que se abrió con ✏️ Editar y lo que mostraba la ventana en ese momento.
+      const ed = prodEditOpen;
       const minStock = Number(document.getElementById('prodMinStock').value || 0);
       const expiryDate = (document.getElementById('prodExpiryDate')?.value || '').trim();
 
       if (!code && name) {
-        code = String(2001 + products.length);
+        // v33: el código automático nunca repite uno que ya existe (antes podía pisar otro producto).
+        let n = 2001 + products.length;
+        while (products.some(p => String(p.code) === String(n))) n++;
+        code = String(n);
       }
 
       if (!code || !name || !price) {
@@ -673,7 +678,43 @@
         return;
       }
 
-      const idx = products.findIndex(p => p.code.toLowerCase() === code.toLowerCase());
+      let idx = products.findIndex(p => p.code.toLowerCase() === code.toLowerCase());
+      // v33: corregirle el código a un producto lo cambia en ESE producto (antes quedaban dos, con el stock repetido).
+      if (ed && code.toLowerCase() !== String(ed.code).toLowerCase()) {
+        const src = products.find(p => String(p.code) === String(ed.code));
+        if (src) {
+          if (idx >= 0) { showToast(`El código ${code} ya es de "${products[idx].name}". No se cambió nada.`, true); return; }
+          // Con la nube: hace falta estar al día (si otro equipo vendió este producto y todavía no llegó, se perdería).
+          if ((config.firebaseUrl || '').trim() && !(Date.now() - Number(cloudPullOkAt || 0) < 20000)) {
+            showToast('Para cambiar un código hace falta internet y estar sincronizado. Probá de nuevo en unos segundos.', true);
+            try { pullFromCloud(false); } catch (e) {}
+            return;
+          }
+          if (!confirm(`¿Cambiarle el código a "${src.name}"?\n\n${ed.code} → ${code}\n\nEs el mismo producto: conserva su stock, precio y costo.`)) return;
+          renameProductCode(src, code);
+          idx = products.indexOf(src);
+        }
+      }
+      // v33: ＋ Nuevo con un código que ya está cargado no pisa ese producto: se abre para editarlo.
+      if (!ed && idx >= 0) {
+        const ex = products[idx];
+        showToast(`El código ${code} ya está cargado como "${ex.name}". Se abre para editarlo.`, true);
+        if (typeof pmOpenEdit === 'function') pmOpenEdit(ex.code); else editProduct(ex.code);
+        return;
+      }
+      // v33: de un producto abierto con Editar se guarda SOLO lo que el dueño cambió. El stock va como
+      // diferencia contra lo que mostraba la ventana (si mientras tanto la caja vendió, no se devuelve),
+      // y el precio y el costo que no tocó quedan como estén ahora (por si otro equipo los cambió).
+      if (ed && idx >= 0) {
+        const cur = products[idx];
+        stock = Math.max(0, Number(cur.stock || 0) + (stock - Number(ed.stock || 0)));
+        if (price === Number(ed.price || 0)) price = Number(cur.price || 0);
+        if (purchaseCost !== null && purchaseCost === Number(ed.cost || 0)) purchaseCost = Number(cur.purchaseCost || 0);
+      }
+      // v33: si este código antes era de otro producto (se lo corrigieron), cargar uno nuevo con él vale: se
+      // borra del recuerdo del otro, así los demás equipos no lo descartan.
+      let reusedCode = false;
+      if (idx < 0) products.forEach(q => { if (q && Array.isArray(q.linkedFrom) && q.linkedFrom.some(c => String(c).toLowerCase() === code.toLowerCase())) { q.linkedFrom = q.linkedFrom.filter(c => String(c).toLowerCase() !== code.toLowerCase()); if (!q.linkedFrom.length) delete q.linkedFrom; q.updatedAt = Date.now(); reusedCode = true; } });
       snapshotCatalogState(idx >= 0 ? `editar producto "${name}"` : `cargar producto "${name}"`);
       const alertedLow = stock > minStock ? false : (idx >= 0 ? products[idx].alertedLow : false);
       const keepTimed = idx >= 0 ? products[idx].timedDiscount : null;
@@ -693,12 +734,14 @@
       }
       deletedProductCodes = deletedProductCodes.filter(x => String(x && typeof x === 'object' ? x.code : x) !== String(code));
       saveData(KEYS.DELETED_PRODUCTS, deletedProductCodes);
+      if (reusedCode) { const np = products.find(x => String(x.code) === String(code)); if (np) np.reusedCode = 1; }   // los otros equipos no lo descartan
 
       syncFoldersFromProducts();
       saveData(KEYS.PRODUCTS, products);
       pushToCloud();
       renderFoldersAndProducts();
       renderQuickButtons();
+      prodEditOpen = null;
       document.getElementById('prodCode').value = '';
       document.getElementById('prodName').value = '';
       document.getElementById('prodPrice').value = '';
@@ -716,9 +759,34 @@
       }
     }
 
+    // v33: qué producto está abierto en ✏️ Editar y qué mostraba la ventana al abrir (null = producto nuevo).
+    let prodEditOpen = null;
+    // Cambia el código de un producto sin duplicarlo: lápida del código viejo y todo lo que lo nombraba pasa al nuevo.
+    function renameProductCode(p, newCode) {
+      const old = String(p.code), real = String(newCode).trim();
+      p.code = real;
+      p.labelPrice = 0;   // etiqueta pendiente con el código nuevo
+      p.linkedFrom = (Array.isArray(p.linkedFrom) ? p.linkedFrom : []).concat([old]).slice(-5);
+      p.updatedAt = Date.now();
+      deletedProductCodes = [...deletedProductCodes.filter(x => { const c = String(x && typeof x === 'object' ? x.code : x); return c !== old && c !== real; }), { code: old, deletedAt: Date.now() }];
+      saveData(KEYS.DELETED_PRODUCTS, deletedProductCodes);
+      try { let ch = false; combos.forEach(c => (c && Array.isArray(c.items) ? c.items : []).forEach(it => { if (String(it.code) === old) { it.code = real; ch = true; } })); if (ch) saveData(KEYS.COMBOS, combos); } catch (e) {}
+      try { let ch = false; rewards.forEach(r => { if (r && String(r.productCode) === old) { r.productCode = real; ch = true; } }); if (ch) saveData(KEYS.REWARDS, rewards); } catch (e) {}
+      try { let ch = false; purchaseOrders.forEach(o => { if (!o || o.status === 'approved' || o.status === 'cancelled') return; (o.items || []).forEach(it => { if (String(it.code) === old) { it.code = real; ch = true; } }); }); if (ch && typeof saveOrders === 'function') saveOrders(); } catch (e) {}
+      try { let ch = false; productBatches.forEach(b => { if (b && String(b.productCode) === old) { b.productCode = real; ch = true; } }); if (ch && typeof saveBatches === 'function') saveBatches(); } catch (e) {}
+      try { selectedCodes.delete(old); } catch (e) {}
+      try { if (typeof pmSel !== 'undefined') pmSel.delete(old); } catch (e) {}
+      catalogUndoStack = [];   // los pasos de Deshacer guardados nombran el código viejo
+      // La nube anota que el stock del código viejo ahora es del nuevo: una venta que otro equipo todavía no subió
+      // (caja sin internet) se descuenta del código nuevo.
+      try { syncState.stockMoved = (Array.isArray(syncState.stockMoved) ? syncState.stockMoved : []).filter(x => x && x.from !== old).concat([{ from: old, to: real }]); persistSyncState(); } catch (e) {}
+      try { recordAuditEvent('CODIGO_CAMBIADO', `${p.name}: ${old} → ${real}`); } catch (e) {}
+    }
+
     function editProduct(code) {
       const p = products.find(x => x.code === code);
       if (!p) return;
+      prodEditOpen = { code: String(p.code), stock: Number(p.stock || 0), price: Number(p.price || 0), cost: Number(p.purchaseCost || 0) };
       document.getElementById('prodCode').value = p.code;
       document.getElementById('prodName').value = p.name;
       document.getElementById('prodSupplierSelect').value = p.supplier || '';
@@ -776,17 +844,47 @@
       }
     }
 
+    // v33: cada paso de Deshacer guarda SOLO lo que cambió esa acción. Antes guardaba y reponía todos los
+    // productos enteros: deshacer devolvía el stock de todo lo vendido desde entonces y los precios viejos.
     function snapshotCatalogState(actionLabel) {
-      catalogUndoStack.push({
+      const entry = {
         label: actionLabel || 'modificación',
-        products: JSON.parse(JSON.stringify(products)),
-        folders: JSON.parse(JSON.stringify(folders)),
+        before: { products: JSON.parse(JSON.stringify(products)), folders: JSON.parse(JSON.stringify(folders)) },
         activeFilter: JSON.parse(JSON.stringify(activeFilter))
-      });
+      };
+      catalogUndoStack.push(entry);
       if (catalogUndoStack.length > MAX_UNDO_STEPS) {
         catalogUndoStack.shift();
       }
       updateUndoButtonUI();
+      // La acción termina en este mismo turno: enseguida se compara y se guarda solo la diferencia.
+      // (microtarea: corre apenas termina esta acción, antes de que pueda entrar una respuesta de la nube)
+      queueMicrotask(() => { try { finishUndoEntry(entry); } catch (e) { console.error(e); } });
+    }
+    function finishUndoEntry(entry) {
+      if (!entry || !entry.before) return;
+      const b = entry.before; delete entry.before;
+      const J = v => JSON.stringify(v === undefined ? null : v);
+      const cur = new Map(products.filter(Boolean).map(p => [String(p.code), p]));
+      const old = new Map(b.products.filter(Boolean).map(p => [String(p.code), p]));
+      const diff = { changed: [], added: [], removed: [], folders: [] };
+      old.forEach((o, code) => {
+        const p = cur.get(code);
+        if (!p) { diff.removed.push(o); return; }
+        const fields = {};
+        new Set([...Object.keys(o), ...Object.keys(p)]).forEach(k => {
+          if (k === 'stock' || k === 'updatedAt') return;
+          if (J(o[k]) !== J(p[k])) fields[k] = { has: o[k] !== undefined, v: o[k] };
+        });
+        const stockDelta = Number(p.stock || 0) - Number(o.stock || 0);
+        if (Object.keys(fields).length || stockDelta) diff.changed.push({ code, fields, stockDelta });
+      });
+      cur.forEach((p, code) => { if (!old.has(code)) diff.added.push(code); });
+      const fOld = new Map(b.folders.filter(Boolean).map(f => [String(f.name), f]));
+      const fCur = new Map(folders.filter(Boolean).map(f => [String(f.name), f]));
+      fOld.forEach((f, name) => { if (!fCur.has(name) || J(fCur.get(name)) !== J(f)) diff.folders.push({ name, before: f }); });
+      fCur.forEach((f, name) => { if (!fOld.has(name)) diff.folders.push({ name, before: null }); });
+      entry.diff = diff;
     }
 
     function undoCatalogAction() {
@@ -817,8 +915,36 @@
         showToast(`↩ Deshecho: ${lastSnap.label}`);
         return;
       }
-      products = lastSnap.products;
-      folders = lastSnap.folders;
+      finishUndoEntry(lastSnap);
+      const d = lastSnap.diff || { changed: [], added: [], removed: [], folders: [] };
+      d.changed.forEach(ch => {
+        const p = products.find(x => String(x.code) === String(ch.code));
+        if (!p) return;
+        Object.entries(ch.fields).forEach(([k, o]) => { if (o.has) p[k] = o.v; else delete p[k]; });
+        if (ch.stockDelta) {
+          // El stock vuelve por la diferencia de esa acción: lo vendido mientras tanto no se devuelve.
+          const now = Number(p.stock || 0), back = Math.max(0, now - ch.stockDelta);
+          p.stock = back;
+          recordStockMovement(p.code, back - now, 'deshacer');
+        }
+        p.updatedAt = Date.now();
+      });
+      if (d.added.length) {
+        const gone = new Set(d.added.map(String));
+        products = products.filter(p => !gone.has(String(p.code)));
+        gone.forEach(c => { deletedProductCodes = [...deletedProductCodes.filter(x => String(x && typeof x === 'object' ? x.code : x) !== c), { code: c, deletedAt: Date.now() }]; });
+      }
+      d.removed.forEach(o => {
+        if (products.some(p => String(p.code) === String(o.code))) return;
+        products.push(JSON.parse(JSON.stringify(o)));
+        deletedProductCodes = deletedProductCodes.filter(x => String(x && typeof x === 'object' ? x.code : x) !== String(o.code));
+      });
+      if (d.added.length || d.removed.length) saveData(KEYS.DELETED_PRODUCTS, deletedProductCodes);
+      d.folders.forEach(fd => {
+        const i = folders.findIndex(f => f && String(f.name) === fd.name);
+        if (fd.before) { if (i >= 0) folders[i] = JSON.parse(JSON.stringify(fd.before)); else folders.push(JSON.parse(JSON.stringify(fd.before))); }
+        else if (i >= 0 && !products.some(p => p.supplier === fd.name)) folders.splice(i, 1);
+      });
       activeFilter = lastSnap.activeFilter || { type: 'ALL', supplier: '', category: '' };
 
       saveData(KEYS.PRODUCTS, products);

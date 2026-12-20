@@ -244,9 +244,68 @@
     function getEffectiveProductPrice(p) {
       if (!p) return 0;
       if (p.timedDiscount && Number(p.timedDiscount.expiresAt || 0) > Date.now()) {
-        return Number(p.timedDiscount.promoPrice || p.price);
+        return timedPriceNow(p);   // v33: el precio en promo sigue al precio de venta
       }
       return Number(p.price || 0);
+    }
+
+    /* ---------- v33: precio de los combos y de las promos por tiempo (un solo cálculo para toda la caja) ---------- */
+    // Suma de los precios de lista de ahora (null si algún producto ya no está).
+    function comboNormalNow(cb) {
+      let sum = 0;
+      for (const it of ((cb && cb.items) || [])) {
+        const p = products.find(x => String(x.code) === String(it.code));
+        if (!p) return null;
+        sum += Number(p.price || 0) * Number(it.qty || 1);
+      }
+      return sum;
+    }
+    // EL precio del combo (un solo cálculo para la caja, la pantalla del cliente, la lista impresa y las promos).
+    function comboPriceNow(cb) {
+      const fixed = Number((cb && cb.comboPrice) || 0);
+      const pct = Number(cb && cb.pct);
+      if (!(pct > 0 && pct < 100)) return fixed;            // combo de antes de la v33, todavía con precio fijo
+      const sum = comboNormalNow(cb);
+      if (!(sum > 0)) return fixed;
+      const raw = sum * (1 - pct / 100);
+      let price = roundPrice(raw, 100);
+      if (price >= sum) price = roundPrice(raw, 10);
+      if (price >= sum) price = Math.round(raw);
+      return price > 0 ? price : fixed;
+    }
+    // Los combos de la compra en curso quedan como estaban cuando arrancó esa compra (igual que el precio de cada
+    // renglón, que se fija al escanear). Si en el medio llega un precio nuevo, un combo nuevo o se borra uno, el
+    // total de ESA compra no cambia: lo que se le mostró al cliente es lo que se cobra y lo que se registra.
+    let v33CartCombos = null, v33CartRef = null;
+    function cartCombos() {
+      let c = null;
+      try { c = cart; } catch (e) {}
+      if (!Array.isArray(c) || !c.length) { v33CartCombos = null; v33CartRef = null; return combos || []; }
+      if (!v33CartCombos || v33CartRef !== c) {
+        v33CartRef = c;
+        v33CartCombos = (combos || []).filter(cb => cb && Array.isArray(cb.items) && cb.items.length)
+          .map(cb => ({ id: cb.id, name: cb.name, items: cb.items.map(i => ({ ...i })), comboPrice: comboPriceNow(cb) }));
+      }
+      return v33CartCombos;
+    }
+    // Precio en promo: % sobre el precio de ahora, redondeado para arriba. A $100 por defecto; si ese redondeo se
+    // come más de la cuarta parte del descuento (productos baratos), va a $10. Nunca queda igual al precio de siempre.
+    function timedPriceFor(base, pct, step) {
+      base = Number(base || 0); pct = Number(pct || 0);
+      if (!(base > 0) || !(pct > 0 && pct < 100)) return base;
+      const raw = base * (1 - pct / 100), disc = base - raw;
+      let s = Number(step); if (!Number.isFinite(s) || s < 0) s = 100;
+      let promo = s > 0 ? roundPrice(raw, s) : Math.round(raw);
+      if (s > 10 && promo - raw > disc / 4) promo = roundPrice(raw, 10);
+      if (promo <= 0 || promo >= base) promo = Math.round(raw);
+      return promo;
+    }
+    function timedPriceNow(p) {
+      const td = p && p.timedDiscount, base = Number((p && p.price) || 0);
+      if (!td) return base;
+      // Descuentos puestos antes de la v33 (sin "step"): siguen con el precio que tenían hasta que venzan.
+      const promo = td.step === undefined ? Number(td.promoPrice || base) : timedPriceFor(base, td.percent, td.step);
+      return promo > 0 && promo < base ? promo : base;
     }
 
     function sweepExpiredTimedDiscounts() {
@@ -356,10 +415,12 @@
     }
 
     // Movimientos de inventario idempotentes: cada operación se aplica una sola vez en la nube.
-    function recordStockMovement(code, delta, reason) {
+    // v33: fixedId (opcional) = número fijo del movimiento, para lo que no se puede aplicar dos veces desde dos equipos.
+    function recordStockMovement(code, delta, reason, fixedId) {
       const qty = Number(delta || 0);
       if (!code || !Number.isFinite(qty) || qty === 0) return;
-      stockMovements.unshift({ id: generateUniqueNumericId(), code: String(code), delta: qty, reason: String(reason || 'ajuste'), createdAt: Date.now() });
+      if (fixedId && stockMovements.some(m => m && String(m.id) === String(fixedId))) return;
+      stockMovements.unshift({ id: fixedId || generateUniqueNumericId(), code: String(code), delta: qty, reason: String(reason || 'ajuste'), createdAt: Date.now() });
       if (stockMovements.length > 10000) stockMovements.length = 10000;
       saveStockMovementsSoon();
     }

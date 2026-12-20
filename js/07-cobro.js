@@ -492,6 +492,8 @@
       const total = getCartTotal();
       const now = new Date();
       const soldCopy = cart.map(i => ({ ...i }));
+      // v33: cuánto se descontó en cada renglón por combo (cd) y por descuento por tiempo (td), para los informes.
+      try { v33AnnotateDiscounts(soldCopy); } catch (e) { console.error(e); }
 
       const cust = getSelectedCustomer();
       let earnedPoints = 0;
@@ -574,6 +576,7 @@
         device: deviceLabel(),
         by: (typeof currentPersonName === 'function') ? currentPersonName() : ''
       };
+      try { const cs = soldCopy.reduce((a, it) => a + Number(it.cd || 0), 0), ts = soldCopy.reduce((a, it) => a + Number(it.td || 0), 0); if (cs > 0) saleRecord.comboSave = Math.round(cs * 100) / 100; if (ts > 0) saleRecord.timedSave = Math.round(ts * 100) / 100; } catch (e) {}
       if (mpInfo && mpInfo.mpOrderId) { saleRecord.mpOrderId = mpInfo.mpOrderId; saleRecord.mpPaymentId = mpInfo.mpPaymentId || ''; }
       if (mpInfo && mpInfo.mpManual) saleRecord.mpManual = true;
       // v27: medidor de velocidad (si está prendido): segundos armando y cobrando.
@@ -582,8 +585,12 @@
       cart.forEach(item => {
         const prod = products.find(p => p.code === item.code);
         if (prod) {
-          prod.stock = Math.max(0, Number(prod.stock) - item.qty);
-          recordStockMovement(prod.code, -Number(item.qty || 0), 'venta');
+          // v33: se anota cuánto se descontó de verdad (el stock no baja de 0): la anulación devuelve eso.
+          const had = Math.max(0, Number(prod.stock || 0)), q = Number(item.qty || 0);
+          const sc = soldCopy.find(x => x.code === item.code);
+          if (sc && q > had) sc.dq = had;
+          prod.stock = Math.max(0, had - q);
+          recordStockMovement(prod.code, -q, 'venta');
         }
       });
 

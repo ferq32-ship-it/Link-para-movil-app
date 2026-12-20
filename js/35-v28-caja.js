@@ -139,9 +139,9 @@
       const sups = Object.keys(bySup).sort((a, b) => a.localeCompare(b, 'es'));
       const money = n => '$ ' + Math.round(Number(n || 0)).toLocaleString('es-AR');
       let html = '';
-      const packs = (Array.isArray(combos) ? combos : []).filter(c => c && c.name && Number(c.comboPrice) > 0);
+      const packs = (Array.isArray(combos) ? combos : []).filter(c => c && c.name && comboPriceNow(c) > 0);
       if (packs.length) {
-        html += '<section><h2>Packs y promos</h2>' + packs.map(c => `<div class="row"><span>${escapeHtml(c.name)}<small>${escapeHtml((c.items || []).map(i => (Number(i.qty || 1) > 1 ? i.qty + ' × ' : '') + (i.name || i.code)).join(' + '))}</small></span><b>${money(c.comboPrice)}</b></div>`).join('') + '</section>';
+        html += '<section><h2>Packs y promos</h2>' + packs.map(c => `<div class="row"><span>${escapeHtml(c.name)}<small>${escapeHtml((c.items || []).map(i => (Number(i.qty || 1) > 1 ? i.qty + ' × ' : '') + (i.name || i.code)).join(' + '))}</small></span><b>${money(comboPriceNow(c))}</b></div>`).join('') + '</section>';
       }
       sups.forEach(s => {
         const list = bySup[s].slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'es'));
